@@ -1,0 +1,22 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "{FE3FECF6-4068-B580-168A-5DB8B49EEB07}",
+	"Category": "",
+	"Description": "",
+	"Modules": [
+		{
+			"Name": "SimRealJapan",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ModelingToolsEditorMode",
+			"Enabled": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		}
+	]
+}
