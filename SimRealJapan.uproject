@@ -11,6 +11,9 @@
 		}
 	],
 	"Plugins": [
+		{ "Name": "CustomWater", "Enabled": true },
+		{ "Name": "Water", "Enabled": true },
+		{ "Name": "Niagara", "Enabled": true },
 		{
 			"Name": "CesiumForUnreal",
 			"Enabled": true,

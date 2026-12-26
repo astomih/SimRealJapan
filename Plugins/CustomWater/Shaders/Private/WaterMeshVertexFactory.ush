@@ -1,0 +1,14 @@
+// UE discovers referenced uniform buffers by scanning member accesses before
+// preprocessing. Spell out both references here, before the aliases below.
+float CustomWaterGetLODScale() { return CustomWaterVF.LODScale; }
+#if RAYHITGROUPSHADER || COMPUTESHADER
+float4 CustomWaterGetRayInstance() { return CustomWaterRaytracingVF.InstanceData0; }
+#endif
+// UE 5.5's direct draw path consumes the same packed tile attributes as CustomWater.
+// Keep our own uniform buffers so the engine Water plugin can run alongside us.
+#define WaterVF CustomWaterVF
+#define WaterRaytracingVF CustomWaterRaytracingVF
+#include "/Plugin/Water/Private/WaterMeshVertexFactory.ush"
+#undef WaterRaytracingVF
+#undef WaterVF
+

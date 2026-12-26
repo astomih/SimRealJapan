@@ -1,0 +1,8 @@
+# TokyoStation のデータ出典
+
+[TokyoStation.umap](TokyoStation.umap) の建物は、国土交通省 [Project PLATEAU](https://www.mlit.go.jp/plateau/) の [東京都千代田区 3D都市モデル（建築物、テクスチャ付き）](https://plateau.geospatial.jp/main/data/3d-tiles/bldg/13100_tokyo/13101_chiyoda-ku/texture/tileset.json) です。
+
+`PLATEAU - Chiyoda Buildings` が [Cesium for Unreal v2.28.0](https://github.com/CesiumGS/cesium-unreal/releases/tag/v2.28.0) で 3D Tiles を読み込みます。座標原点は東京駅付近（東経139.767125度、北緯35.681236度、楕円体高36 m）です。
+
+- [海面シミュレーションの出典](../Water/SOURCES.md)
+- [陸地と水域の出典](../Water/Tokyo/SOURCES.md)

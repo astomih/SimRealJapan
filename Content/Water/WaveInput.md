@@ -1,0 +1,37 @@
+# 波浪データの入力
+
+`TokyoStation` のアウトライナーで `CustomWater - Tokyo Bay` を選び、詳細パネルの **ウェーブ（Waves）** で変更します。エディタのリアルタイム表示を有効にしてください。永続化する場合は `OceanSimulation` サブレベルを保存します。
+
+| 項目 | 意味 | 初期値 | 入力範囲 |
+|---|---|---:|---:|
+| Hs | 有義波高（m） | 1.5 | 0～30 |
+| Tp | ピーク周期（秒） | 6 | 1～25 |
+| Gamma | ピーク増幅係数 | 3.3 | 1～10 |
+| Wave From | 波が来る方角（真北から時計回り、度） | 90 | 0～360 |
+
+初期値は動作確認用です。90° は東から西に進む波です。Hs を 0 にすると変位がゼロになります。全水域で1つの設定を共有します。
+
+## Blueprint から更新する
+
+データを取得したときに CustomWater の `WaterActor` の参照から次のどちらかを呼びます。範囲外の入力は False を返し、直前の設定を維持します。データ配信元固有の欠測コードは呼び出し前に除外してください。
+
+- **Set Sea State** はピーク周期が得られる場合に使います。`OceanSeaState` 構造体を渡します。Data Table の行型にも使えます。
+- **Apply JMA Wave Report** は有義波周期を受け取ります。`HsMeters`、`SignificantPeriodSeconds`、`BearingDegrees`、`Direction Is To`、`TpOverTs`、`Gamma` を指定します。進む方角を入力する場合は Direction Is To をオンにして、来る方角に180°変換します。
+
+[気象庁の波浪モデル解説](https://www.jma.go.jp/jma/kishou/books/nwpkaisetu/R7/1_4_2.pdf) にある有義波周期 Ts と、スペクトルのピーク周期 Tp は異なります。Ts だけでは Tp は一意に決まりません。換算根拠がある場合に限り、対象データに応じた比率を渡してください。計算は `Tp = Ts × TpOverTs` です。[波浪実況・予想図](https://www.data.jma.go.jp/waveinf/tile/jp/) の矢印は進む方向です。配信ファイルを使う際はその仕様で方角と単位を確認してください。
+
+## Data Table 用の入力例
+
+次の値は架空のテストデータです。周期は既に Tp に変換した値を入れます。
+
+```csv
+Name,Hs,Tp,Gamma,FromDegrees
+TokyoBay_Example,1.5,6.0,3.3,90
+Calm,0.0,6.0,3.3,90
+```
+
+`Get Data Table Row` の取得成功時に行を `Set Sea State` に渡します。データの自動取得や時刻・地点の選択は含みません。設定変更時に Niagara を再初期化するため、毎フレームの連続補間には向きません。
+
+## 実装上の注意
+
+CPU と GPU は [OceanJonswap.ush](../../Shaders/OceanJonswap.ush) を共有します。Niagara の既存の `User.Amplitude` は、正規化スケール、ピーク角周波数、Gamma、波の来る方角（ラジアン）の順に値を渡すために使用します。手動設定はゾーンで行ってください。Hs は4つの変位グリッド上の統計値で、個々の波の高さや描画後の頂点の高さとは異なります。

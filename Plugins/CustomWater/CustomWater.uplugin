@@ -1,0 +1,25 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "CustomWater",
+	"Description": "",
+	"Category": "Other",
+	"CreatedBy": "Bjørn Troldahl",
+	"CreatedByURL": "https://github.com/BjoernTroldahl/Unreal-iFFT-Ocean-Simulation",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": true,
+	"IsBetaVersion": true,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Plugins": [{ "Name": "Water", "Enabled": true }, { "Name": "Niagara", "Enabled": true }],
+	"Modules": [
+		{
+			"Name": "CustomWater",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit"
+		}
+	]
+}

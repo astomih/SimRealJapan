@@ -1,0 +1,43 @@
+#ifndef OCEAN_JONSWAP_INCLUDED
+#define OCEAN_JONSWAP_INCLUDED
+
+// Shared C++ / Niagara HLSL. A positive-frequency mode travels toward -k
+// because the inverse FFT uses exp(+ik.x) and time evolution exp(+iwt).
+// The sign chooses the time branch. Opposite bins use conjugate phases.
+inline float OceanMode(int x, int y, int band, float patch, float gravity,
+                       float peak, float gamma, float fromRadians)
+{
+    if ((x == 0 && y == 0) || x == -32 || y == -32 || peak <= 0.0f)
+        return 0.0f;
+    float dk = 6.28318530718f / patch;
+    float radius = sqrt(float(x*x + y*y));
+    float k = radius * dk;
+    // Non-overlapping annuli within the Nyquist circles of the four patches.
+    int owner = k < 0.09f ? 3 : (k < 0.43f ? 2 : (k < 6.5f ? 1 : 0));
+    if (owner != band || radius >= 32.0f)
+        return 0.0f;
+
+    float omega = sqrt(gravity * k);
+    float sigma = omega <= peak ? 0.07f : 0.09f;
+    float delta = (omega - peak) / (sigma * peak);
+    float enhancement = pow(gamma, exp(-0.5f * delta * delta));
+    float ratio2 = peak * peak / (gravity * k);
+    // S(omega) * (d omega/d k) / k, integrated over one dk^2 cell.
+    // The common scale is fixed by Hs after summing all four bands.
+    float power = exp(-1.25f * ratio2 * ratio2) * enhancement;
+    // Cesium East-South-Up, bearing clockwise from true north. cos^2 spreading.
+    float projection = (x * sin(fromRadians) - y * cos(fromRadians)) / radius;
+    return projection * dk * sqrt(power) / (k*k);
+}
+
+inline float OceanPhase(int x, int y, int band)
+{
+    // Hash a canonical member of each +/- pair for reproducible phases.
+    int signXY = (x < 0 || (x == 0 && y < 0)) ? -1 : 1;
+    unsigned int h = (x * signXY + 32) + 64 * (y * signXY + 32) + 4096 * band;
+    h = (h ^ (h >> 16)) * 0x7feb352du;
+    h = (h ^ (h >> 15)) * 0x846ca68bu;
+    h ^= h >> 16;
+    return signXY * float(h >> 8) * (6.28318530718f / 16777216.0f);
+}
+#endif
