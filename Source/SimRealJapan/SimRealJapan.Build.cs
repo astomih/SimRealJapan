@@ -8,9 +8,9 @@ public class SimRealJapan : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "CesiumRuntime" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "HTTP", "Json", "CesiumRuntime", "CustomWater" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "HTTP", "Json", "CustomWater" });
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

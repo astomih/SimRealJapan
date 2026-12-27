@@ -1,0 +1,44 @@
+#ifndef SIMREALJAPAN_CESIUM_PRISM
+#define SIMREALJAPAN_CESIUM_PRISM
+
+// One row of MPC_Prism: world anchor (cm), signed vertex count, then
+// projection axes (metres/cm) and limits in metres. Two XY points per vector.
+void EvaluateTilePrism(float3 worldCm, float4 anchor, float4 east, float4 south, float4 up,
+    float4 v0, float4 v1, float4 v2, float4 v3, float4 v4, float4 v5, float4 v6, float4 v7,
+    float4 v8, float4 v9, float4 v10, float4 v11, float4 v12, float4 v13, float4 v14, float4 v15,
+    inout bool cut, inout bool hasKeep, inout bool keep)
+{
+    int count = (int)abs(anchor.w);
+    [branch] if (cut || count < 3 || count > 32) return;
+    bool retain = anchor.w < 0;
+    hasKeep = hasKeep || retain;
+
+    float3 d = worldCm - anchor.xyz;
+    float h = dot(d, up.xyz);
+    float2 p = float2(dot(d, east.xyz), dot(d, south.xyz));
+    [branch] if (h < east.w || h > south.w || dot(p,p) > up.w) return;
+
+    // Half-open ray crossings work for both windings and concave footprints.
+    float4 pairs[16] = { v0,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15 };
+    bool inside = false;
+    float2 a = v0.xy;
+    [loop] for (int i = 1; i <= count; ++i)
+    {
+        int j = i == count ? 0 : i;
+        float4 pairXY = pairs[j >> 1];
+        float2 b = (j & 1) ? pairXY.zw : pairXY.xy;
+        float2 edge = b - a;
+        float2 delta = p - a;
+        float side = edge.x * delta.y - edge.y * delta.x;
+        if ((a.y > p.y) != (b.y > p.y) && (side > 0) == (edge.y > 0)) inside = !inside;
+        if (side == 0 && dot(delta, p-b) <= 0)
+        {
+            inside = true;
+            break;
+        }
+        a = b;
+    }
+    if (retain) keep = keep || inside;
+    else cut = cut || inside;
+}
+#endif
