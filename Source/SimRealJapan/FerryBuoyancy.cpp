@@ -101,3 +101,44 @@ FDisplacement FFerryBuoyancy::Submerged(FVector Origin, FQuat Rotation,
     }
     return Total;
 }
+
+void FFerryBuoyancy::Waterline(FVector Origin, FQuat Rotation, TFunctionRef<double(FVector)> Surface,
+                              TArray<FVector>& Points) const
+{
+    Points.Reset();
+    // Clip each exterior face, not the internal tetrahedral partition. Split long
+    // triangles to follow the FFT crests between the bow and stern.
+    auto Slice = [&](auto& Self, FVector A, FVector B, FVector C) -> void
+    {
+        const double AB = FVector::DistSquared(A,B), BC = FVector::DistSquared(B,C), CA = FVector::DistSquared(C,A);
+        if (FMath::Max3(AB,BC,CA) > 16.)
+        {
+            if (BC >= AB && BC >= CA) Swap(A,C);
+            else if (CA >= AB) Swap(B,C);
+            const FVector Mid = (A+B)*.5;
+            Self(Self,A,Mid,C);
+            Self(Self,Mid,B,C);
+            return;
+        }
+        const FVector P[] = {A,B,C};
+        const double D[] = {A.Z-Surface(A), B.Z-Surface(B), C.Z-Surface(C)};
+        FVector Ends[2];
+        int32 Count = 0;
+        for (int32 I=0; I<3; ++I)
+        {
+            const int32 J = (I+1)%3;
+            if ((D[I] > 0) != (D[J] > 0))
+                Ends[Count++] = FMath::Lerp(P[I],P[J],D[I]/(D[I]-D[J]));
+        }
+        if (Count != 2) return;
+        const double Length = FVector::Distance(Ends[0],Ends[1]);
+        const int32 Steps = FMath::CeilToInt(Length/.36);
+        for (int32 I=0; I<Steps; ++I)
+            Points.Add(FMath::Lerp(Ends[0],Ends[1],(I+.5)/Steps));
+    };
+    FVector World[UE_ARRAY_COUNT(Shell)];
+    for (int32 I=0; I<UE_ARRAY_COUNT(Shell); ++I)
+        World[I] = Origin + Rotation.RotateVector(Shell[I]);
+    for (const auto& Face : Faces)
+        Slice(Slice,World[Face[0]],World[Face[1]],World[Face[2]]);
+}

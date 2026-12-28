@@ -54,6 +54,13 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Motion")
     double FrontSteerDegrees = 0;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Effects")
+    bool bTravelEffects = true;
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UVehicleTrails> Trails;
+    double ThrottleInput = 0, BrakeInput = 0;
+
     /** Set false when airborne. Affects wheels only, not fans or screws. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Motion")
     bool bWheelsOnGround = true;

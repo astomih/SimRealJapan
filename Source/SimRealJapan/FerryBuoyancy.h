@@ -17,6 +17,9 @@ public:
     double MassKg = 0;
     FVector CenterOfMass = FVector::ZeroVector;
     FDisplacement Submerged(FVector Origin, FQuat Rotation, TFunctionRef<double(FVector)> Surface) const;
+    // Sample the actual hull/sea intersection in world metres.
+    void Waterline(FVector Origin, FQuat Rotation, TFunctionRef<double(FVector)> Surface,
+                   TArray<FVector>& Points) const;
 private:
     FFerryBuoyancy();
     struct FCell { int32 V[4]; };

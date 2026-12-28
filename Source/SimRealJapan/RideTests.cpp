@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FerryBuoyancy.h"
+#include "VehicleTrails.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
@@ -26,6 +27,15 @@ bool FRideDynamicsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Archimedes equilibrium"),FMath::Abs(Design.Volume * 1025. - Hull.MassKg) < .01);
     TestTrue(TEXT("Immersion increases displaced volume"),At(-3.6).Volume > Design.Volume && Design.Volume > At(-2.9).Volume);
     TestTrue(TEXT("Hull symmetry"),FMath::Abs(Design.Center().Y)<.002);
+    TArray<FVector> Contact;
+    const FVector AtSea(500.,7500.,-3.2);
+    Hull.Waterline(AtSea,FQuat::Identity,Sea,Contact);
+    FBox Bounds(ForceInit);
+    for (const FVector& P : Contact) Bounds += P;
+    TestTrue(TEXT("Design waterline follows full length and beam"),Contact.Num()>200
+        && Bounds.GetSize().X > 48. && Bounds.GetSize().Y > 10. && Bounds.GetSize().Z < .001);
+    Hull.Waterline(FVector(0,0,5.),FQuat::Identity,Sea,Contact);
+    TestTrue(TEXT("No foam on dry hull"),Contact.IsEmpty());
     FRideDynamics Body;
     Body.Reset(ERide::Ferry);
     Body.Position.Z += .65;
@@ -77,7 +87,10 @@ class FRideSequence final : public IAutomationLatentCommand
     int32 Frame = 0;
     double StartRideTime = 0.;
     FKey LastKey;
-    bool bCapture = FParse::Param(FCommandLine::Get(),TEXT("CaptureRides"));
+    bool bEffects = FParse::Param(FCommandLine::Get(),TEXT("CaptureTrails"));
+    bool bRecord = bEffects && FParse::Param(FCommandLine::Get(),TEXT("CaptureTrailFrames"));
+    int32 ShotFrame = 0;
+    bool bCapture = bEffects || FParse::Param(FCommandLine::Get(),TEXT("CaptureRides"));
 public:
     FRideSequence(ARideController* InController, FAutomationTestBase* InTest)
         : Controller(InController), Test(InTest) {}
@@ -121,25 +134,51 @@ public:
         if (Phase == 12)
         {
             StartRideTime = FPlatformTime::Seconds();
+            ShotFrame = 0;
             Test->TestTrue(TEXT("A selects and attaches chase camera"),PC->IsDriving() && !PC->IsSelecting()
                 && PC->GetViewTarget()!=PC->GetPawn() && static_cast<int32>(PC->State().Kind)==I);
         }
         if (Phase >= 13 && Phase < 27)
         {
             PC->InputKey(FInputKeyParams(EKeys::Gamepad_RightTriggerAxis,1.,.016f,1,true));
-            const double Elapsed = FPlatformTime::Seconds() - StartRideTime;
-            if (bCapture && Phase == 14 && Elapsed < 2.8) --Frame;
+            const double Elapsed = bRecord ? ShotFrame / 30. : FPlatformTime::Seconds() - StartRideTime;
+            const double Duration = bEffects && I == 2 ? 17. : (bEffects && I == 1 ? 6. : 2.8);
+            if (bCapture && Phase == 14 && Elapsed < Duration) --Frame;
+            if (bRecord)
+            {
+                // Use -UseFixedTimeStep -FPS=30 to capture the last seconds of each test drive.
+                const int32 Frames[] = {75,90,150,75};
+                const int32 Index = ShotFrame++ - FMath::RoundToInt(Duration*30.) + Frames[I];
+                if (Index >= 0 && Index < Frames[I])
+                    Capture(FString::Printf(TEXT("TrailFrames/%d_%04d"),I,Index));
+            }
             if (I == 0 && Phase > 15) PC->InputKey(FInputKeyParams(EKeys::Gamepad_LeftX,.6,.016f,1,true));
-            if (bCapture && I > 0)
-                PC->InputKey(FInputKeyParams(EKeys::Gamepad_RightX,Elapsed < .54 ? .65 : 0.,.016f,1,true));
+            if (bCapture && (I > 0 || bEffects))
+                PC->InputKey(FInputKeyParams(EKeys::Gamepad_RightX,Elapsed < (bEffects && I==2 ? .95 : .54) ? .65 : 0.,.016f,1,true));
+            if (bEffects && I == 2)
+            {
+                PC->InputKey(FInputKeyParams(EKeys::Gamepad_RightY,Elapsed < .30 ? .61 : 0.,.016f,1,true));
+                PC->InputKey(FInputKeyParams(EKeys::Gamepad_LeftX,Elapsed > 13. ? .68 : 0.,.016f,1,true));
+            }
+            if (bEffects && I < 2 && Elapsed > Duration-.47)
+                PC->InputKey(FInputKeyParams(EKeys::Gamepad_LeftTriggerAxis,.92,.016f,1,true));
         }
         if (Phase == 27)
         {
+            PC->InputKey(FInputKeyParams(EKeys::Gamepad_LeftTriggerAxis,0.,.016f,1,true));
             PC->InputKey(FInputKeyParams(EKeys::Gamepad_RightTriggerAxis,0.,.016f,1,true));
             PC->InputKey(FInputKeyParams(EKeys::Gamepad_LeftX,0.,.016f,1,true));
             Test->TestTrue(FString::Printf(TEXT("RT accelerates ride %d"),I),PC->State().Speed > (I == 3 ? 108. : 0.));
             if (I == 0) Test->TestTrue(TEXT("Analog steering"),PC->State().Steering > 0.);
-            Capture(FString::Printf(TEXT("Ride%d"),I));
+            if (bCapture)
+            {
+                bool bDrawn = false;
+                for (TActorIterator<AMovingVehicle> It(PC->GetWorld()); It; ++It)
+                    if (It->Trails && It->Trails->GetNumSections() && It->Trails->GetMaterial(0)
+                        && (I!=2 || It->Trails->HasWake())) bDrawn = true;
+                Test->TestTrue(FString::Printf(TEXT("Travel FX generated for ride %d"),I),bDrawn);
+            }
+            Capture(FString::Printf(TEXT("%s%d"),bEffects ? TEXT("Travel") : TEXT("Ride"),I));
         }
         if (Phase == 29) Tap(EKeys::Gamepad_FaceButton_Left);
         if (Phase == 31)

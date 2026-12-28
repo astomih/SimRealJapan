@@ -111,6 +111,7 @@ void ARideController::ResetRide()
     Vehicle->SetActorLocationAndRotation(Ride.Position * 100.,Ride.Attitude);
     Vehicle->ResetTravel();
     Vehicle->FrontSteerDegrees = 0;
+    Vehicle->ThrottleInput = Vehicle->BrakeInput = 0;
     Vehicle->bWheelsOnGround = Ride.bGrounded;
     Follow();
 }
@@ -148,6 +149,8 @@ void ARideController::Simulate(float Dt, const FRideInput& Input)
         }
     }
     Vehicle->FrontSteerDegrees = Ride.Steering;
+    Vehicle->ThrottleInput = Input.Thrust;
+    Vehicle->BrakeInput = Input.Brake;
     Vehicle->bWheelsOnGround = Ride.bGrounded;
     Vehicle->EngineSpeedScale = Ride.Kind == ERide::Jet ? .65 + .004 * Ride.Speed + Input.Thrust * .6 : 1.;
     Vehicle->SetActorLocationAndRotation(Ride.Position * 100.,Ride.Attitude);

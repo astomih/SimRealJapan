@@ -10,7 +10,7 @@ public class SimRealJapan : ModuleRules
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "CesiumRuntime" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "HTTP", "Json", "CustomWater", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "HTTP", "Json", "CustomWater", "SlateCore", "ProceduralMeshComponent", "RenderCore" });
 		
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");

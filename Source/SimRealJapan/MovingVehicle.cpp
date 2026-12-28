@@ -1,4 +1,5 @@
 #include "MovingVehicle.h"
+#include "VehicleTrails.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
@@ -44,6 +45,20 @@ void AMovingVehicle::OnConstruction(const FTransform& Transform)
 void AMovingVehicle::BeginPlay()
 {
     Super::BeginPlay();
+    if (BodyMesh && GetNetMode() != NM_DedicatedServer)
+    {
+        static const TCHAR* Names[] = {TEXT("SM_Kei_Body"),TEXT("SM_Train_Body"),TEXT("SM_Ferry_Body"),TEXT("SM_Jet_Body")};
+        for (int32 I=0; I<UE_ARRAY_COUNT(Names); ++I)
+        {
+            if (BodyMesh->GetName() != Names[I]) continue;
+            Trails = NewObject<UVehicleTrails>(this);
+            Trails->SetupAttachment(Body);
+            Trails->SetAbsolute(true,true,true);
+            Trails->Init(static_cast<ERide>(I));
+            Trails->RegisterComponent();
+            break;
+        }
+    }
     if (MovingParts.Num() != Rotors.Num() || MovingParts.ContainsByPredicate(
         [](const TObjectPtr<UStaticMeshComponent>& Part) { return !IsValid(Part.Get()); }))
         BuildParts();
@@ -53,6 +68,7 @@ void AMovingVehicle::BeginPlay()
 
 void AMovingVehicle::ResetTravel()
 {
+    if (Trails) Trails->ClearHistory();
     PreviousPosition = GetActorLocation();
     PreviousForward = GetActorForwardVector();
 }
@@ -88,6 +104,14 @@ void AMovingVehicle::Tick(float DeltaSeconds)
     const FVector Delta = GetActorLocation() - PreviousPosition;
     const FVector Tangent = (GetActorForwardVector() + PreviousForward).GetSafeNormal();
     const double Scale = FMath::Max(UE_DOUBLE_SMALL_NUMBER, FMath::Abs(GetActorScale3D().X));
-    AdvanceRotors(Delta.Dot(Tangent) / (100. * Scale), DeltaSeconds);
-    ResetTravel();
+    const double Distance = Delta.Dot(Tangent) / 100.;
+    AdvanceRotors(Distance / Scale, DeltaSeconds);
+    if (Trails && DeltaSeconds > 0)
+    {
+        if (bTravelEffects && Delta.Size() < 100. * (4. + 300. * DeltaSeconds))
+            Trails->Advance(DeltaSeconds,Distance/DeltaSeconds,bWheelsOnGround,ThrottleInput,BrakeInput,FrontSteerDegrees);
+        else Trails->ClearHistory();
+    }
+    PreviousPosition = GetActorLocation();
+    PreviousForward = GetActorForwardVector();
 }
