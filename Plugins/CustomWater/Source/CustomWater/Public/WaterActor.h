@@ -69,6 +69,9 @@ public:
 
 	FOceanFFTCalculator FFTCalculator;
 
+    /** World-space water height in centimetres, using the last completed FFT. */
+    double SurfaceZAt(const FVector& WorldPoint);
+
 	virtual void Tick(float DeltaTime) override;
 
 	UFUNCTION(BlueprintCallable, Category = Rendering)

@@ -75,11 +75,25 @@ def make_Train():
   box((s*9.786,0,.447),(.302,2.56,.117),'Graphite',.026)
   box((s*9.982,0,.828),(.64,.313,.203),'Graphite',.013)
   box((s*10.297,0,.828),(.135,.483,.272),'Seal',.03)
+  for y in [-1.181,1.181]:
+   for i in range(4):
+    box((s*9.981,y,.626+i*.063),(.054,.234,.029),'Seal',.009)
+  for x in [-8.043,-4.55,0,4.55,8.043]:
+   for j in range(6):
+    for z in [1.338,3.167]:
+     cyl((x+(j-2.5)*.237,1.453*s,z),(x+(j-2.5)*.237,1.469*s,z),.011,'Rivet',8)
+  for x in [-6.825,-2.275,2.275,6.825]:
+   for k in S:
+    panel((x+.365*k,s*1.575,2.896),.193,.117,.008,.006,'Pearl')
+    panel((x+.365*k,s*1.58,2.918),.182,.05,.005,.004,'Sea')
+    for i in range(3):
+     box((x+.365*k,s*1.578,1.171+i*.036),(.592,.009,.008),'Steel')
  for x in [-6.94,6.94]:
   group('Bogie '+str(x))
   box((x,0,.531),(2.825,1.89,.336),'Graphite',.053)
   for k in S:
    xx=x+k*1.028
+   rotor('Axle%02d'%len(rotors),(xx,0,.424),'Y',3,.424*2*pi)
    cyl((xx,-1,.422),(xx,1,.422),.13,'Steel')
    for s in S:
     y=.858*s
@@ -87,10 +101,21 @@ def make_Train():
     cyl((xx,y-.108,.424),(xx,y+.108,.424),.352,'Graphite',36)
     cyl((xx,s*.978,.424),(xx,s*1.296,.424),.159,'Steel',18)
     cyl((xx,s*1.296,.424),(xx,s*1.343,.424),.113,'Graphite')
+    cyl((xx,s*1.343,.424),(xx,s*1.353,.424),.085,'Steel',20)
+    torus((xx,s*.949,.424),(0,1,0),.391,.021,'Chrome',36,6)
+    torus((xx,s*.974,.424),(0,1,0),.311,.034,'Brake',36,6)
+    for i in range(6):
+     a=i*pi/3
+     cx=xx+.061*cos(a);cz=.424+.061*sin(a)
+     cyl((cx,s*1.352,cz),(cx,s*1.368,cz),.014,'Rivet',6)
+    box((xx+.027,s*1.37,.424),(.121,.006,.014),'Cream')
+   group('Bogie '+str(x))
   for s in S:
    box((x,1.107*s,.535),(2.682,.251,.241),'Graphite',.036)
    for k in S:
-    for i in range(5):cyl((x+k*.676,s*1.164,.343+i*.073),(x+k*.676,s*1.164,.398+i*.073),.149,'Steel')
+    spring=[(x+k*.676+.126*cos(i*pi/7),s*1.164+.126*sin(i*pi/7),.343+i*.005) for i in range(71)]
+    rod(spring,.026,'Steel',7)
+    rod([(x+k*.083,s*1.246,.29),(x+k*.538,s*1.256,.278),(x+k*.9,s*1.256,.413)],.028,'Rivet')
    cyl((x,s*1.09,.642),(x,s*1.09,.861),.294,'Tyre')
  group('Underfloor equipment')
  for s in S:

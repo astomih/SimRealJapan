@@ -125,17 +125,30 @@ def make_Jet():
   annulus([(5.375,1.234),(5.593,1.172),(5.66,1.07),(5.621,.982),(5.502,.926),(5.187,.928),(5.192,1.13)],'Chrome')
   annulus([(5.288,.941),(4.66,.928),(4.563,.842),(5.299,.906)],'Graphite')
   cyl((4.515,cy,cz),(4.826,cy,cz),.914,'Seal',48)
+  for xx,rr0 in [(5.379,1.234),(4.352,1.296),(2.536,1.079)]:
+   torus((xx,cy,cz),(1,0,0),rr0,.013,'Steel',64,6)
+  for k in range(24):
+   a=k*pi/12
+   cyl((5.605,cy+1.131*sin(a),cz+1.131*cos(a)),(5.624,cy+1.131*sin(a),cz+1.131*cos(a)),.012,'Rivet',6)
+  rotor('FanL' if s>0 else 'FanR',(4.85,cy,cz),'X',6)
   for j in range(22):
    v=[]
    for r,a in [(.17,0),(.592,.064),(.891,.228),(.89,.405),(.537,.226),(.174,.236)]:
     t=j*2*pi/22+a;v.append((4.857+.066*sin(a*10),cy+r*cos(t),cz+r*sin(t)))
    mesh(v,[(0,1,4,5),(1,2,3,4)],'Steel')
-  cyl((4.863,cy,cz),(5.218,cy,cz),.227,'Aluminium',28,.059)
+  cyl((4.863,cy,cz),(5.218,cy,cz),.227,'Graphite',32,.059)
+  rod([(5.223-.313*i/39,cy+(.056+.151*i/39)*cos(i*.225),cz+(.056+.151*i/39)*sin(i*.225)) for i in range(40)],.014,'Pearl',7)
+  group('Turbofan '+str(s))
   cyl((4.266,cy,cz),(1.491,cy,cz),.906,'Steel',32,.676)
   cyl((1.492,cy,cz),(.911,cy,cz),.466,'Graphite',24,.185)
   extr([(3.854,2.97),(2.066,3.142),(-.276,3.132),(1.914,2.04)],cy-.307,cy+.307,'Steel')
   cyl((3.735,cy+1.199*s,cz),(3.735,cy+1.296*s,cz),.342,'Red',36)
  group('Centre section')
+ for x in [-9,-6,-3,0,3,6,9,11]:
+  for s in S:
+   patch([[section(x+d,-1.56+j*pi/48,s,.005) for j in range(49)] for d in [-.004,.004]],'Rivet')
+ for x in [14.95,17.93]:
+  for s in S:patch([[section(x+d,-1.571+j*pi/44,s,.007) for j in range(45)] for d in [-.009,.009]],'Steel')
  ell((.127,0,2.483),(5.155,2.356,.854),'Roof')
  for x in [6.658,9.452,-6.226]:
   box((x,0,6.006),(.383,.064,.327),'Pearl',.028,(0,-24,0))

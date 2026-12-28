@@ -4,7 +4,11 @@ def make_Ferry():
  stations=[(-25.7,4.18),(-25.04,5.18),(-23.44,5.49),(-20,5.62),(11.5,5.62),(15,5.47),(18.7,4.82),(21.5,3.77),(24,2.15),(25.6,.77),(26.24,.061)]
  def hull(z,beam,length):
   return [(x*length,s*y*beam,z) for s in [1,-1] for x,y in (stations if s==1 else reversed(stations))]
- bridge([hull(z,b,l) for z,b,l in [(-2.8,.61,.758),(-2.55,.785,.828),(-1.68,.938,.924),(-.41,.988,.953),(.3,.999,.96)]],'Hull')
+ # Lift the stern ahead of the screws. Leave room for the entire blade disc.
+ def bottom(z,beam,fore,aft):
+  return [(x*(aft if x<0 else fore),s*y*beam,z) for s in S[::-1] for x,y in (stations if s==1 else reversed(stations))]
+ bridge([bottom(z,b,l,a) for z,b,l,a in [(-2.8,.61,.758,.60),(-2.55,.785,.828,.669),
+    (-1.68,.938,.924,.755),(-.92,.973,.943,.825),(-.41,.988,.953,.953),(.3,.999,.96,.96)]],'Hull')
  bridge([hull(.3,.999,.96),hull(1.43,1,.973),hull(2.48,1,.985),hull(3.77,1,1)],'Navy')
  bridge([hull(1.31,1.004,.974),hull(1.48,1.004,.978)],'Sea')
  bridge([hull(3.76,1.008,1.001),hull(3.931,1.008,1.001)],'Pearl')
@@ -33,9 +37,25 @@ def make_Ferry():
     cyl((x+k*.28,s*3.51,3.94),(x+k*.28,s*3.51,4.444),.148,'Graphite')
     cyl((x+k*.28,s*3.51,4.424),(x+k*.28,s*3.51,4.503),.21,'Graphite')
   cyl((-19,2.996*s,-1.833),(-23,2.996*s,-1.833),.212,'Steel')
-  for a in range(4):
-   box((-22.88,2.996*s+.48*cos(a*pi/2),-1.833+.48*sin(a*pi/2)),(.179,.895,.377),'Gold',.088,(a*90,0,20))
-  box((-24,2.996*s,-1.48),(.933,.201,2.37),'Hull',.068)
+  box((-24.343,2.996*s,-1.48),(.933,.201,2.37),'Hull',.068)
+  rotor('PortScrew' if s>0 else 'StarboardScrew',(-22.88,2.996*s,-1.833),'X',5*s,s*2.32)
+  cyl((-23.46,2.996*s,-1.833),(-22.54,2.996*s,-1.833),.122,'Copper',32,.31)
+  for k in range(4):
+   rings=[]
+   for r,angle,w,pitch in [(.18,0,.167,.91),(.46,.12,.244,.737),(.695,.28,.231,.59),(.859,.513,.165,.45),(.919,.625,.035,.39)]:
+    a=k*pi/2+s*angle
+    section=[]
+    for j in range(16):
+     dx=w*sin(pitch)*cos(j*pi/8)+.041*sin(j*pi/8)
+     t=s*w*cos(pitch)*cos(j*pi/8)
+     section.append((-22.88+dx,2.996*s+r*cos(a)-t*sin(a),-1.833+r*sin(a)+t*cos(a)))
+    rings.append(section)
+   bridge(rings,'Copper')
+  group('Hull')
+  for x in [-18.1,-13.08,-8.06,-3.04,1.98,7,11.08]:
+   box((x,s*5.625,2.685),(.018,.009,1.891),'Graphite')
+  for i in range(7):
+   box((16.86,s*5.183,1.54+i*.129),(.22,.049,.033),'Pearl',rot=(0,0,-s*10))
  def rail(points,ht=.996):
   for a,b in zip(points,points[1:]):
    count=max(1,round((Vector(a)-Vector(b)).length/1.475))
@@ -133,7 +153,14 @@ def make_Ferry():
  for z,w in [(14.64,4.405),(16.084,3.464),(17.22,2.287)]:
   box((9.132,0,z),(.22,w,.144),'Pearl')
   for s in S:rod([(9.128,0,z-.817),(9.138,s*w*.413,z)],.047,'Pearl')
- box((9.298,0,15.053),(.442,3.239,.247),'Roof',.071)
+ cyl((9.15,0,14.642),(9.15,0,14.991),.231,'Graphite',16)
+ rotor('Radar',(9.15,0,15.053),'Z',2)
+ box((9.15,0,15.053),(.442,3.239,.247),'Roof',.071)
+ box((9.375,0,15.053),(.038,3.135,.148),'Seal',.014)
+ group('Funnel and signal mast')
+ for y in S:
+  rod([(-7.029,1.361*y,10.022),(-7.481,1.361*y,13.57)],.047,'Steel')
+  for j in range(7):box((-5.883,y*1.652,10.381+j*.121),(.71,.072,.054),'Graphite')
  cyl((22.337,0,3.972),(22.337,0,7.151),.081,'Chrome')
  cyl((-23.487,0,7.19),(-23.487,0,10.765),.076,'Chrome')
  box((-24.522,0,10.024),(2.065,.051,1.377),'Pearl')

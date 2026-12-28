@@ -14,14 +14,18 @@ def studio(name,obs):
  scene.render.resolution_x=1680;scene.render.resolution_y=1080;scene.render.resolution_percentage=55 if quick else 100
  scene.view_settings.view_transform='AgX';scene.view_settings.look='AgX - Medium High Contrast'
  world=bpy.data.worlds.new('Cloudless');scene.world=world;world.use_nodes=True
- world.node_tree.nodes['Background'].inputs[0].default_value=(.72,.81,1,1)
- world.node_tree.nodes['Background'].inputs[1].default_value=.52
+ env=world.node_tree.nodes.new('ShaderNodeTexEnvironment')
+ env.image=bpy.data.images.load(str(Path(bpy.utils.resource_path('LOCAL'))/'datafiles'/'studiolights'/'world'/'city.exr'))
+ env.image.pack()
+ env.location=(-620,240)
+ world.node_tree.links.new(env.outputs[0],world.node_tree.nodes['Background'].inputs[0])
+ world.node_tree.nodes['Background'].inputs[1].default_value=.75
  cam=bpy.data.objects.new('Hero',bpy.data.cameras.new('Orthographic'));stage.objects.link(cam);scene.camera=cam
  cam.data.type='ORTHO'
  az,el={'Kei':(43,16),'Train':(52,14),'Ferry':(53,16),'Jet':(40,22),'Fleet':(90,18)}[name]
  eye=Vector((cos(radians(az)), -sin(radians(az)),0))*cos(radians(el))+Vector((0,0,sin(radians(el))))
  rot=(-eye).to_track_quat('-Z','Y');cam.rotation_euler=rot.to_euler()
- bounds=[rot.inverted()@v.co for ob in obs for v in ob.data.vertices]
+ bounds=[rot.inverted()@(ob.matrix_world@v.co) for ob in obs for v in ob.data.vertices]
  mid=Vector([(min(a)+max(a))*.5 for a in zip(*bounds)])
  size=[max(a)-min(a) for a in zip(*bounds)]
  scale=max(size[0],size[1]*1680/1080)*1.18
@@ -34,16 +38,15 @@ def studio(name,obs):
   data.shape='RECTANGLE';data.size=scale*w;data.size_y=scale*h;data.color=color
   obj=bpy.data.objects.new(n,data);stage.objects.link(obj);obj.location=Vector(at)*scale
   obj.rotation_euler=(-obj.location).to_track_quat('-Z','Y').to_euler()
- light('Softbox',(0.45,-.44,1.15),19,.88,.75,(1,.93,.85))
- light('Rim',(-.48,.55,.86),23,.85,.34,(.88,.94,1))
- light('Window',(-.6,-.75,.42),6,.72,.24,(.78,.9,1))
- light('Nose',(1,.42,.36),6,.45,.65,(1,.9,.78))
- z=min(v.co.z for o in obs for v in o.data.vertices)-.0001
+ light('Softbox',(0.45,-.44,1.15),13,.64,.47,(1,.93,.85))
+ light('Rim',(-.48,.55,.86),14,.86,.22,(.88,.94,1))
+ light('Window',(-.6,-.75,.42),2,.72,.14,(.78,.9,1))
+ light('Nose',(1,.42,.36),3,.45,.65,(1,.9,.78))
+ z=min((o.matrix_world@v.co).z for o in obs for v in o.data.vertices)-.0001
  data=bpy.data.meshes.new('Backdrop')
  data.from_pydata([(x*scale*50,y*scale*50,z) for x,y in [(-1,-1),(1,-1),(1,1),(-1,1)]],[],[(0,1,2,3)])
  floor=bpy.data.objects.new('Backdrop',data);stage.objects.link(floor)
- mm=bpy.data.materials.new('Studio porcelain');mm.diffuse_color=(.49,.565,.63,1);mm.roughness=.91
- if name=='Jet':mm.diffuse_color=(.215,.314,.416,1)
+ mm=bpy.data.materials.new('Studio porcelain');mm.diffuse_color=(.24,.276,.31,1);mm.roughness=.71
  data.materials.append(mm)
  for o in stage.objects:o.hide_set(True)
  for area in bpy.context.screen.areas:

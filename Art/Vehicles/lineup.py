@@ -12,6 +12,11 @@ for name,x,y,width,height,az in [('Kei',-5,3.28,7.28,4.91,47),('Train',4.45,3.28
  with bpy.data.libraries.load(str(root/(name+'.blend')),link=False) as (src,dst):
   dst.collections=[name+' | assembly']
  collection=dst.collections[0];scene.collection.children.link(collection)
+ bpy.context.scene.frame_set(1)
+ for ob in collection.objects:
+  ob.animation_data_clear()
+  ob.data.transform(ob.matrix_world)
+  ob.matrix_world=Matrix.Identity(4)
  rot=Matrix.Rotation(radians(az-90),3,'Z')
  points=[rot@v.co for ob in collection.objects for v in ob.data.vertices]
  minz=min(p.z for p in points)

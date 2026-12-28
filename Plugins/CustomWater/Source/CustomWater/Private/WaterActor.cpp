@@ -107,6 +107,15 @@ void AWaterActor::BeginPlay()
 	Super::BeginPlay();
 }
 
+double AWaterActor::SurfaceZAt(const FVector& WorldPoint)
+{
+    const double Base = GetActorLocation().Z;
+    if (!bInitialized) return Base;
+    // Invert lateral displacement before looking up elevation at a fixed hull station.
+    const FVector Offset = FFTCalculator.GetDisplacementAtPoint(WorldPoint);
+    return Base + FFTCalculator.GetDisplacementAtPoint(WorldPoint - Offset).Z;
+}
+
 void AWaterActor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);

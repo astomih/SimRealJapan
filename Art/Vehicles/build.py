@@ -20,6 +20,15 @@ palette={
  'Navy':('173153',.25,.27),'Sea':('138cac',.21,.28),'Hull':('9c382e',.16,.43),
  'Deck':('558487',.13,.58),'Orange':('ff6228',.15,.34),'Gold':('eca744',.28,.26),
  'Vinyl':('5f4436',.11,.46),'Crimson':('ad1834',.27,.24),'Ice':('81bbcd',.30,.21)}
+palette.update({
+ 'Teal':('206d71',.52,.22),'Cream':('ecdfc6',.08,.27),'Pearl':('e8eae8',.07,.295),
+ 'Seal':('101319',.02,.4),'Tyre':('1d1e20',.01,.69),'Graphite':('33373b',.56,.39),
+ 'Chrome':('d8dbdc',.96,.145),'Steel':('6a7076',.81,.345),'Aluminium':('bbbdbf',.83,.355),
+ 'Glass':('172834',.61,.095),'BlueGlass':('203b45',.57,.117),'Glazing':('7897a4',.03,.08),
+ 'Tread':('101112',0,.79),'Rubber':('282a2a',.01,.54),'Brake':('655d54',.76,.36),
+ 'Headlight':('c2dde7',.4,.12),'Lens':('435269',.86,.08),'Copper':('b88250',.78,.29),
+ 'Cloth':('463f3c',.02,.83),'Rivet':('838589',.77,.36),'Hull':('812e28',.1,.53),
+ 'Red':('b21c29',.25,.237),'Navy':('11263f',.25,.3),'Deck':('426262',.12,.57)})
 def srgb(h):
  return [((int(h[i:i+2],16)/255+.055)/1.055)**2.4 for i in [0,2,4]]+[1.]
 def mat(name):
@@ -32,6 +41,7 @@ def mat(name):
  if name in ('Glass','BlueGlass','Teal','Red','Cream','Pearl'):bs.inputs['Coat Weight'].default_value=.32
  if name=='Headlight':
   bs.inputs['Emission Color'].default_value=srgb(h);bs.inputs['Emission Strength'].default_value=.45
+ finish(m,bs,name,rough)
  materials[name]=m
  return m
 
@@ -140,23 +150,30 @@ def label(txt,p,w,h,m,side=-1,front=False,ja=False,wrap=None):
 S=(-1,1)
 def wheel(x,y,z,r,width,side,hub='Chrome',detail=True):
  s=side
+ rotor('Wheel%02d'%len(rotors),(x,y,z),'Y',4,2*pi*r)
  def disc(a,b,rad,m,n=32):cyl((x,y+s*a,z),(x,y+s*b,z),rad,m,n)
- torus((x,y,z),(0,1,0),r-width*.46,width*.46,'Tyre',40,12)
+ tyre(x,y,z,r,width,s)
  disc(-width*.40,width*.4,r*.77,'Tyre')
  off=width*.44
  disc(-off,off,r*.63,hub)
- disc(off,off+r*.021,r*.52,'Graphite')
+ disc(off,off+r*.021,r*.52,'Seal')
+ disc(off+r*.021,off+r*.024,r*.456,'Brake')
+ for rr0 in [.327,.391,.441]:torus((x,y+s*(off+r*.025),z),(0,1,0),rr0*r,r*.005,'Steel',36,5)
  disc(off,off+r*.046,r*.225,hub)
  torus((x,y+s*off,z),(0,1,0),r*.59,r*.043,hub)
  if detail:
-  for i in range(8):
-   a=i*pi/4
-   box((x+.36*r*sin(a),y+s*(off+r*.029),z+.36*r*cos(a)),(.13*r,.07*r,.37*r),hub,.012*r,(0,i*45,0))
+  for i in range(5):
+   for k in S:
+    a=i*2*pi/5+.134*k
+    box((x+.389*r*sin(a),y+s*(off+r*.066),z+.389*r*cos(a)),(.081*r,.077*r,.43*r),hub,.023*r,(0,math.degrees(a)+k*5,0))
+  disc(off+r*.046,off+r*.099,r*.19,'Graphite')
+  disc(off+r*.099,off+r*.114,r*.083,'Chrome')
   for i in range(5):
    a=i*pi*.4;xx=x+.13*r*sin(a);zz=z+.13*r*cos(a)
-   cyl((xx,y+s*(off+r*.046),zz),(xx,y+s*(off+r*.065),zz),r*.032,'Seal',8)
+   cyl((xx,y+s*(off+r*.098),zz),(xx,y+s*(off+r*.114),zz),r*.032,'Chrome',6)
 def build(name):
- global materials,parts,fonts,collection,model
+ global materials,parts,fonts,collection,model,rotors
+ rotors={}
  model=name
  bpy.ops.wm.read_factory_settings(use_empty=True)
  materials={};parts=defaultdict(lambda:([],[],[]));fonts={}
@@ -165,16 +182,11 @@ def build(name):
  exec((root/(name+'.py')).read_text(encoding='utf8'),globals(),{})
  obs=finalize()
  print('BUILT',name,len(obs),sum(len(o.data.polygons) for o in obs),flush=True)
- for ob in obs:ob.select_set(True)
- bpy.context.view_layer.objects.active=obs[0]
- if not quick:
-  bpy.ops.export_scene.fbx(filepath=str(root/'FBX'/('SM_'+name+'.fbx')),use_selection=True,apply_unit_scale=True,apply_scale_options='FBX_SCALE_NONE',object_types={'MESH'},axis_forward='-Y',axis_up='Z',mesh_smooth_type='FACE',bake_anim=False,add_leaf_bones=False,use_custom_props=False)
-  (root/'FBX'/(name+'.json')).write_text(json.dumps({n:palette[n] for n in materials},indent=2))
- bpy.ops.object.select_all(action='DESELECT')
+ rig(name,obs)
  for f in fonts.values():
   if not f.users:bpy.data.fonts.remove(f)
  studio(name,obs)
-for file in ['studio.py']:
+for file in ['studio.py','motion.py','finish.py']:
  exec((root/file).read_text(encoding='utf8'),globals())
 for name in names:
  if name in args or not set(names)&set(args): build(name)

@@ -1,0 +1,32 @@
+{
+  "StarboardScrew": {
+    "pivot": [
+      -22.88,
+      -2.996,
+      -1.833
+    ],
+    "axis": "X",
+    "turns": -5,
+    "metres": -2.32
+  },
+  "PortScrew": {
+    "pivot": [
+      -22.88,
+      2.996,
+      -1.833
+    ],
+    "axis": "X",
+    "turns": 5,
+    "metres": 2.32
+  },
+  "Radar": {
+    "pivot": [
+      9.15,
+      0,
+      15.053
+    ],
+    "axis": "Z",
+    "turns": 2,
+    "metres": 0
+  }
+}
