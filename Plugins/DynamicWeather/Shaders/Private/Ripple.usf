@@ -1,0 +1,31 @@
+#include "/Engine/Public/Platform.ush"
+Texture2D<float2> History;
+RWTexture2D<float2> Results;
+float4 Impulses[16];
+int Count;
+int Size;
+int2 Offset;
+
+[numthreads(8,8,1)]
+void MainCS(uint3 Thread : SV_DispatchThreadID)
+{
+    int2 p = int2(Thread.xy);
+    int2 q = p + Offset;
+    float2 h = 0;
+    float lap = 0;
+    if (all(q>0) && all(q<Size-1))
+    {
+        h = History[q];
+        lap = History[q+int2(1,0)].r + History[q-int2(1,0)].r
+            + History[q+int2(0,1)].r + History[q-int2(0,1)].r - 4*h.x;
+    }
+    // 二階差分で高さと1ステップ前の高さを交互に保持する。
+    float next = h.x + (h.x-h.y)*.957 + .36*lap;
+    for(int i=0;i<Count;++i)
+    {
+        float2 delta = p-Impulses[i].xy;
+        next -= Impulses[i].z * exp(-dot(delta,delta)*.89);
+    }
+    int2 edge=min(p,Size-1-p);
+    Results[p] = float2(clamp(next,-1.,1.),h.x)*saturate(min(edge.x,edge.y)*.125);
+}
