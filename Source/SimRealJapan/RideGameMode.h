@@ -9,6 +9,13 @@
 
 class AWaterActor;
 class ACameraActor;
+class UJapanNavigator;
+
+struct FRideStart
+{
+    FVector Point = FVector::ZeroVector;
+    double Yaw = -90., Clearance = 0.;
+};
 
 UCLASS()
 class SIMREALJAPAN_API ARideGameMode : public AGameModeBase
@@ -23,6 +30,11 @@ class SIMREALJAPAN_API ARideController : public APlayerController
 {
     GENERATED_BODY()
 public:
+    ARideController();
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Japan")
+    TObjectPtr<UJapanNavigator> Navigator;
+    UFUNCTION(Exec) void GoToCity(const FString& Prefecture, const FString& Municipality);
+    UFUNCTION(Exec) void TokyoStation();
     virtual void PostProcessInput(float DeltaTime, bool bGamePaused) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     bool Select(ERide Type);
@@ -31,15 +43,39 @@ public:
     bool IsSelecting() const { return bMenu; }
     bool IsDriving() const { return IsValid(Vehicle); }
     int32 Highlight() const { return Selection; }
+    bool IsPlacing() const { return MapCamera != nullptr; }
+    const FRideStart& Marker() const { return Cursor; }
+    const FString& PlacementError() const { return StartError; }
+    FVector MarkerLLH() const;
+    double MapHeight() const { return Zoom; }
+    bool CustomStart() const { return bCustomStart; }
 
 private:
     UPROPERTY(Transient) TObjectPtr<AMovingVehicle> Vehicle;
     UPROPERTY(Transient) TObjectPtr<ACameraActor> ChaseCamera;
+    UPROPERTY(Transient) TObjectPtr<ACameraActor> MapCamera;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInterface> OriginalWater;
+    FVector WaterHome = FVector::ZeroVector;
+    EComponentMobility::Type WaterMobility = EComponentMobility::Static;
+    FRideStart Cursor, Departure;
+    double Zoom = 500.;
+    bool bCustomStart = false;
+    FString StartError;
+    void FindSurfaces();
+    void BeginPlacement();
+    void EndPlacement();
+    void UpdatePlacement(float Dt);
+    void CheckPlacement();
+    bool StartRide(ERide Type, const FRideStart* Start);
+    void RestoreWater();
+    void PlaceWater(UMaterialInterface* Material);
     UPROPERTY(Transient) TObjectPtr<AActor> Track;
     TWeakObjectPtr<AWaterActor> Water;
     TWeakObjectPtr<UStaticMeshComponent> Terrain;
     FRideDynamics Ride;
     bool bMenu = false, bStickHeld = false;
+    double ListRepeat = 0.;
+    int32 ListDirection = 0;
     int32 Selection = 0;
     double Orbit = 0, Elevation = 0;
     void ToggleMenu();

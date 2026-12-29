@@ -11,6 +11,8 @@ void ARideController::CreateTrack()
     auto* Root = NewObject<USceneComponent>(Track);
     Track->SetRootComponent(Root);
     Root->RegisterComponent();
+    if (bCustomStart)
+        Track->SetActorLocationAndRotation(Ride.RailFrame.GetLocation()*100.,Ride.RailFrame.GetRotation());
     UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     auto Strip = [&](double Radius,double Offset,double Spacing,double Length,double Width,
                      double Z,double Height,const TCHAR* Material)
@@ -39,13 +41,16 @@ void ARideController::CreateTrack()
         Mesh->RegisterComponent();
     };
     constexpr double Road = FRideDynamics::RoadRadius, Rail = FRideDynamics::RailRadius;
-    Strip(Road,0,3.,3.2,10.,.02,.04,TEXT("Tread"));
-    Strip(Road,1.9,7.,3.,.11,.043,.005,TEXT("Cream"));
+    if (!bCustomStart)
+    {
+        Strip(Road,0,3.,3.2,10.,.02,.04,TEXT("Tread"));
+        Strip(Road,1.9,7.,3.,.11,.043,.005,TEXT("Cream"));
+    }
     Strip(Rail,0,2.,2.09,3.5,.04,.08,TEXT("Graphite"));
     Strip(Rail,0,.8,.23,2.75,.14,.12,TEXT("Cloth"));
     for (double Side : {-1.,1.})
     {
-        Strip(Road,Side*4.6,2.,2.11,.115,.043,.005,TEXT("Cream"));
+        if (!bCustomStart) Strip(Road,Side*4.6,2.,2.11,.115,.043,.005,TEXT("Cream"));
         Strip(Rail,Side*.86,1.,1.04,.10,.26,.12,TEXT("Steel"));
     }
 }

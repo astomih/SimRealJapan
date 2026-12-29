@@ -19,6 +19,8 @@ struct FRideDynamics
     double Steering = 0, TrackDistance = 0;
     double DisplacedM3 = 0, BuoyancyN = 0;
     bool bReverse = false, bGrounded = true;
+    // Metres. The generated rails and both bogies share this transform.
+    FTransform RailFrame = FTransform::Identity;
 
     static constexpr double RailRadius = 120., RoadRadius = 140.;
     static double Length(double Radius);

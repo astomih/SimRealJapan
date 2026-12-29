@@ -8,3 +8,4 @@
 - [陸地と水域の出典](../Water/Tokyo/SOURCES.md)
 - [気象庁・Open-Meteo・ECMWFの気象と波浪データ、更新設定](LiveWeather.md)
 - [Cesium 3D Tiles の柱体クリップの設定と出典](../CesiumClip/Prism.md)
+- [市区町村の選択方法と PLATEAU 地形・建物、地理院タイルの出典](Municipalities.md)

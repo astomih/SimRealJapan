@@ -106,7 +106,8 @@ void FRideDynamics::Drive(double Dt, const FRideInput& Input)
         const FVector Rear = Course(TrackDistance - 6.94,RailRadius,Heading);
         Position = (Front + Rear) * .5;
         Position.Z = Middle.Z + .32;
-        const double Yaw = (Front - Rear).Rotation().Yaw;
+        Position = RailFrame.TransformPosition(Position);
+        const double Yaw = RailFrame.TransformVector(Front - Rear).Rotation().Yaw;
         YawRate = FMath::FindDeltaAngleDegrees(Attitude.Yaw,Yaw) / FMath::Max(Dt,1.e-8);
         Attitude.Yaw = Yaw;
     }
