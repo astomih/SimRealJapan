@@ -7,6 +7,7 @@
 | やりたいこと | ガイド |
 |---|---|
 | 市区町村へ移動する、起動時の地域を指定する | [地域選択と PLATEAU](Municipalities.md) |
+| ファイルからトークンを読み込み、Cesium ion に切り替える | [Cesium ion の接続設定](Municipalities.md#cesium-ion-を使う) |
 | 開始地点を決める、乗り物を操縦する | [乗り物の操作](Vehicles.md) · [開始地点の指定](Vehicles.md#開始地点を選ぶ) |
 | 乗り物をレベルに配置する、モデルを編集する | [Blueprint の配置](Vehicles.md#個別に配置する) · [Blender での編集](Vehicles.md#blender-で編集する) |
 | 気象・波浪データの自動更新を設定する | [Cesium 原点の気象と波浪](LiveWeather.md) |

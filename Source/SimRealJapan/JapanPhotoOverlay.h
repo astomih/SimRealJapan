@@ -1,6 +1,14 @@
 #pragma once
-#include "CesiumRasterOverlay.h"
+#include "CesiumIonRasterOverlay.h"
 #include "JapanPhotoOverlay.generated.h"
+
+UCLASS(Transient)
+class UJapanIonPhotoOverlay : public UCesiumIonRasterOverlay
+{
+    GENERATED_BODY()
+public:
+    UJapanIonPhotoOverlay() { ShowCreditsOnScreen = true; }
+};
 
 /** Limit tile requests to Japan without changing the worldwide XYZ tile numbering. */
 UCLASS()

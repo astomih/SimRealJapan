@@ -5,7 +5,10 @@
 
 class ACesium3DTileset;
 class ACesiumGeoreference;
+class UCesiumIonServer;
+class UCesiumRasterOverlay;
 struct FCesium3DTilesetLoadFailureDetails;
+struct FCesiumRasterOverlayLoadFailureDetails;
 
 USTRUCT(BlueprintType)
 struct FJapanPlace
@@ -44,6 +47,8 @@ public:
     static const TArray<FJapanPlace>& Places();
     bool Navigate(const FJapanPlace& Place);
     bool GroundAt(const FVector& Meters, double& OutHeight) const;
+    bool UsesIonBuildings() const { return ActiveIonBuildings != 0; }
+    FString MapCredits() const;
     bool bSamplingGround = false;
     void Open();
     void Move(int32 Direction);
@@ -62,6 +67,14 @@ public:
 private:
     UPROPERTY(Config) FString StartupPrefecture;
     UPROPERTY(Config) FString StartupMunicipality;
+    UPROPERTY(Config) bool bUseCesiumIon = false;
+    UPROPERTY(Config) FString IonTokenFile;
+    UPROPERTY(Config) int64 IonBuildingsAssetID = 0;
+    UPROPERTY(Config) int64 IonTerrainAssetID = 0;
+    UPROPERTY(Config) int64 IonImageryAssetID = 0;
+    UPROPERTY(Transient) TObjectPtr<UCesiumIonServer> IonServer;
+    uint32 ActiveIonBuildings = 0, ActiveIonTerrain = 0, ActiveIonImagery = 0;
+    TWeakObjectPtr<UCesiumRasterOverlay> Imagery;
     TWeakObjectPtr<ACesiumGeoreference> Geo;
     TWeakObjectPtr<ACesium3DTileset> Buildings, Landscape;
     struct FVisibility { TWeakObjectPtr<AActor> Actor; bool Hidden, Collision; };
@@ -79,5 +92,12 @@ private:
     void HideLocalScene();
     void RefreshStatus();
     void OnFailure(const FCesium3DTilesetLoadFailureDetails& Details);
+    void OnImageryFailure(const FCesiumRasterOverlayLoadFailureDetails& Details);
+    void InitializeIon();
+    void FindBuildings();
+    ACesium3DTileset* SpawnLayer(const FString& URL, uint32 AssetID, double ErrorPixels);
+    void ApplyBuildings();
+    void AttachImagery();
+    void SampleGround();
     void Startup();
 };

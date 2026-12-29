@@ -33,6 +33,40 @@ StartupMunicipality=大阪市北区
 - ゲーム内コンソールでは `GoToCity 神奈川県 横浜市中区` で移動し、`TokyoStation` で戻ります。区を指定するときは市名から続けて入力してください。
 - Blueprint では `Find Municipality` が緯度・経度・自治体コードなどを返します。`RideController` の `Navigator` に対する `Go To Municipality` で移動できます。該当なし、または同一都道府県内に同名の区が複数ある場合、移動せず false を返します。
 
+## Cesium ion を使う
+
+既定では建物と地形を PLATEAU、航空写真を国土地理院から直接取得します。Cesium ion を使う場合も、地名と緯度経度はローカルの CSV から検索します。
+
+1. [Cesium ion のトークン管理画面](https://ion.cesium.com/tokens) で、使用するアセットに限定した `assets:read` トークンを用意します。[アクセス権限の解説](https://cesium.com/learn/ion/cesium-ion-access-tokens/)も参照してください。
+2. プロジェクト直下の `Saved/CesiumIonToken.txt` に、トークン本体だけを UTF-8 で1行書きます。ファイルがなければ作成します。引用符や `Bearer` は付けません。前後の空白と末尾の改行は取り除かれます。
+3. [DefaultGame.ini](../Config/DefaultGame.ini) の既存の `[/Script/SimRealJapan.JapanNavigator]` で `bUseCesiumIon=True` に変更し、エディタを再起動します。設定ファイルを変えずに1回だけ試す場合は起動引数に `-UseCesiumIon` を追加します。
+
+```ini
+[/Script/SimRealJapan.JapanNavigator]
+bUseCesiumIon=True
+IonTokenFile=Saved/CesiumIonToken.txt
+IonBuildingsAssetID=96188
+IonTerrainAssetID=1
+IonImageryAssetID=0
+```
+
+| 設定 | この例で使うデータ | 0 を指定した場合 |
+|---|---|---|
+| `IonBuildingsAssetID` | [Cesium OSM Buildings](https://ion.cesium.com/assetdepot/96188) | PLATEAU の建物 |
+| `IonTerrainAssetID` | [Cesium World Terrain](https://ion.cesium.com/assetdepot/1) | PLATEAU の地形 |
+| `IonImageryAssetID` | 地理院タイル。ion の画像を使う場合は IMAGERY の ID に変更 | 地理院タイル |
+
+東京駅の初期シーンでは建物だけが切り替わります。地形と航空写真の設定は市区町村への移動後に適用されます。PLATEAU の建物を残して地形だけを ion にする場合は、上の例で `IonBuildingsAssetID=0` にします。
+
+建物に ion を指定すると、全市区町村で同じ 3D Tiles アセットを使います。表示範囲はそのアセットの収録範囲に依存します。PLATEAU の LOD 表示と建物の絞り込みは無効になります。
+
+### トークンの保管と接続エラー
+
+- `IonTokenFile` はプロジェクト直下からの相対パスまたは絶対パスです。トークンは Play 開始時に読み込みます。既定のファイルは Git の管理対象外です。配布時には同梱せず、実行先で別途用意してください。
+- トークンを INI やコマンドラインに直接記載しないでください。実行中だけ使う設定に読み込み、プロジェクト共通の Cesium ion サーバーアセットには保存しません。
+- ファイルがない、空、または複数行の場合は直接取得に戻ります。ion のアセット初期読み込みに失敗した場合は、そのレイヤーだけを同じプレイ中は直接取得に戻します。範囲外で建物が表示されない場合や、個別タイルの欠損では切り替わりません。
+- Output Log を `LogMunicipality` で絞ると、有効なアセット ID と切り替え状況を確認できます。トークンを更新したら Play を再開してください。
+
 ## 連動と出典
 
 [JapanNavigator](../Source/SimRealJapan/JapanNavigator.cpp) は CesiumGeoreference の原点を経度・緯度・楕円体高の順に設定します。仮の高さ 36 m から開始し、地形の高さを取得できた時点で補正します。移動後は [天気と波浪](LiveWeather.md) も新しい座標を参照します。連続移動時は気象 API の問い合わせ間隔が適用されます。

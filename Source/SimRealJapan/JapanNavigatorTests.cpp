@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
+#include "CesiumIonServer.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerInput.h"
@@ -68,16 +69,26 @@ public:
             const FVector LLH = Geo->GetOriginLongitudeLatitudeHeight();
             Test->TestTrue(TEXT("Applied lon lat"),FMath::IsNearlyEqual(LLH.X,Nav->Current.Longitude,1.e-6)
                 && FMath::IsNearlyEqual(LLH.Y,Nav->Current.Latitude,1.e-6));
-            int32 Active = 0;
+            int32 Active = 0, IonLayers = 0;
             for (TActorIterator<ACesium3DTileset> It(World); It; ++It)
             {
                 if (It->IsHidden()) continue;
                 ++Active;
+                if (It->GetTilesetSource()==ETilesetSource::FromCesiumIon)
+                {
+                    ++IonLayers;
+                    const auto* Server = It->GetCesiumIonServer();
+                    Test->TestTrue(TEXT("ion uses the transient session token"),
+                        It->GetIonAssetID()>0 && It->GetIonAccessToken().IsEmpty() &&
+                        Server && Server->HasAnyFlags(RF_Transient) && !Server->DefaultIonAccessToken.IsEmpty());
+                    continue;
+                }
                 Test->AddInfo(FString::Printf(TEXT("%s %.2f%% %s"),Name,It->GetLoadProgress(),*It->GetUrl()));
                 Test->TestTrue(TEXT("Correct building layer or terrain"),
                     It->GetUrl().Contains(Nav->Current.LayerCode+TEXT("-bldg-")) || It->GetUrl().EndsWith(TEXT("terrain/layer.json")));
             }
-            Test->TestEqual(TEXT("Layer count"),Active,Nav->Current.LOD ? 2 : 1);
+            if (Nav->UsesIonBuildings()) Test->TestTrue(TEXT("ion buildings active"),IonLayers>0);
+            Test->TestEqual(TEXT("Layer count"),Active,(Nav->UsesIonBuildings() || Nav->Current.LOD) ? 2 : 1);
         };
         auto Shot = [&](const TCHAR* Name) {
             if (bCapture) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/(FString(Name)+TEXT(".png")),false,false);
@@ -125,7 +136,9 @@ public:
             Test->TestFalse(TEXT("Returned home"),Nav->bExploring);
             Test->TestTrue(TEXT("Original georeference"),Initial.Equals(Geo->GetOriginLongitudeLatitudeHeight(),1.e-5));
             for (TActorIterator<ACesium3DTileset> It(World); It; ++It)
-                Test->TestTrue(TEXT("Original tileset"),!It->IsHidden() && It->GetUrl().Contains(TEXT("13101_chiyoda-ku")));
+                Test->TestTrue(TEXT("Home building source"),!It->IsHidden() && (Nav->UsesIonBuildings()
+                    ? It->GetTilesetSource()==ETilesetSource::FromCesiumIon
+                    : It->GetTilesetSource()==ETilesetSource::FromUrl && It->GetUrl().Contains(TEXT("13101_chiyoda-ku"))));
             return true;
         }
         return false;

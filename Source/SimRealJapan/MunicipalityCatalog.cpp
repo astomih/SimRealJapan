@@ -122,6 +122,7 @@ const FJapanPlace* UJapanNavigator::Highlighted() const
 
 void UJapanNavigator::ToggleFilter()
 {
+    if (UsesIonBuildings()) return;
     bFilter = !bFilter;
     RebuildRows();
     if (CityRows.IsEmpty()) bCities = false;

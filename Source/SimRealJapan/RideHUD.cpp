@@ -71,7 +71,9 @@ void ARideHUD::DrawHUD()
     if (Nav.bOpen)
     {
         Window(96,62,1088,596,TEXT("地域を選択"));
-        Hint(880,91,64,TEXT("Y / F"),Nav.bFilter ? TEXT("建物モデルありのみ") : TEXT("すべての市区町村"),Nav.bFilter);
+        const bool IonBuildings = Nav.UsesIonBuildings();
+        if (IonBuildings) Text(939,96,TEXT("Cesium ion  3D Tiles"),18,Accent);
+        else Hint(880,91,64,TEXT("Y / F"),Nav.bFilter ? TEXT("建物モデルありのみ") : TEXT("すべての市区町村"),Nav.bFilter);
         auto List = [&](bool Cities,float L,float Width)
         {
             const int32 Num = Cities ? Nav.CityRows.Num() : Nav.Prefectures.Num();
@@ -94,7 +96,7 @@ void ARideHUD::DrawHUD()
                 }
                 const FJapanPlace* Row = Cities ? &UJapanNavigator::Places()[Nav.CityRows[I]] : nullptr;
                 Text(L+19,Top+7,Row ? Row->Municipality : Nav.Prefectures[I],19,Focus ? Ink : White);
-                if (Row && Row->LOD)
+                if (!IonBuildings && Row && Row->LOD)
                     Text(L+Width-70,Top+9,FString::Printf(TEXT("LOD%d"),Row->LOD),15,Focus ? Ink : Muted);
             }
         };
@@ -111,13 +113,15 @@ void ARideHUD::DrawHUD()
             Text(757,336,TEXT("経度"),18,Muted);
             Text(849,332,FString::Printf(TEXT("%.6f° E"),Place->Longitude),23,White);
             Box(757,385,370,1,Rule);
-            Box(758,420,8,8,Place->LOD ? Accent : Muted);
-            Text(779,412,Place->LOD ? FString::Printf(TEXT("PLATEAU 建築物  /  LOD%d"),Place->LOD)
+            Box(758,420,8,8,(IonBuildings || Place->LOD) ? Accent : Muted);
+            Text(779,412,IonBuildings ? FString(TEXT("Cesium ion  3D Tiles")) :
+                Place->LOD ? FString::Printf(TEXT("PLATEAU 建築物  /  LOD%d"),Place->LOD)
                                     : FString(TEXT("建築物モデル未収録")),20,White);
             Text(757,454,TEXT("地形・航空写真を読み込みます"),17,Muted);
             Text(757,490,TEXT("役所付近の代表座標を使用"),17,Muted);
         }
-        Text(129,555,TEXT("十字キー / ↑↓←→   選択        LB・RB / PgUp・PgDn   ページ送り        Y / F   建物で絞り込み"),17,Muted);
+        Text(129,555,TEXT("十字キー / ↑↓←→   選択        LB・RB / PgUp・PgDn   ページ送り"),17,Muted);
+        if (!IonBuildings) Text(601,555,TEXT("Y / F   建物で絞り込み"),17,Muted);
         Box(128,590,1024,1,Rule);
         Hint(128,608,96,TEXT("A / Enter"),Nav.bCities ? TEXT("移動") : TEXT("市区町村へ"),true);
         Hint(397,608,145,TEXT("B / Backspace"),TEXT("閉じる"));
@@ -186,7 +190,7 @@ void ARideHUD::DrawHUD()
         Text(54,606,TEXT("左スティック / WASD   移動       右スティック左右 / Q・E   向き       RT・LT / ↑↓   拡大・縮小"),17,Muted);
         Hint(54,643,96,TEXT("A / Enter"),TEXT("ここから出発"),Valid);
         Hint(344,643,145,TEXT("B / Backspace"),TEXT("戻る"));
-        if (Nav.bExploring) Text(913,649,TEXT("出典  国土交通省 PLATEAU ・ 国土地理院"),14,Muted);
+        if (Nav.bExploring) Text(878,649,Nav.MapCredits(),14,Muted);
         return;
     }
     if (PC->IsSelecting())
@@ -226,7 +230,7 @@ void ARideHUD::DrawHUD()
             Text(54,591,Nav.Current.Prefecture + TEXT("  ") + Nav.Current.Municipality,24,White);
             Text(54,631,FString::Printf(TEXT("%.6f° N    %.6f° E"),Nav.Current.Latitude,Nav.Current.Longitude),18,White);
             Text(341,631,Nav.Status,18,Accent);
-            Text(54,663,TEXT("出典  国土交通省 PLATEAU ・ 国土地理院 ・ localgovjp"),14,Muted);
+            Text(54,663,Nav.MapCredits()+TEXT("  localgovjp"),14,Muted);
         }
         return;
     }
@@ -260,7 +264,7 @@ void ARideHUD::DrawHUD()
     {
         Box(832,92,416,69,Glass);
         Text(849,101,Nav.Current.Prefecture+TEXT("  ")+Nav.Current.Municipality,18,White);
-        Text(849,133,TEXT("出典  国土交通省 PLATEAU ・ 国土地理院"),14,Muted);
+        Text(849,133,Nav.MapCredits(),14,Muted);
     }
     Box(32,631,1216,57,Glass);
     Hint(51,645,42,TEXT("RT"),TEXT("加速"));
