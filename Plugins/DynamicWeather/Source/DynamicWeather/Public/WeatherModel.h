@@ -55,6 +55,7 @@ struct DYNAMICWEATHER_API FWeatherState
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="State")
     float AerosolDensity = .1f;
     void Normalize();
+    static float DensityWeight(float Alpha,const struct FWeatherTransition* Transition);
     static FWeatherState Blend(const FWeatherState& A, const FWeatherState& B, float Alpha,
         const struct FWeatherTransition* Transition = nullptr);
 };

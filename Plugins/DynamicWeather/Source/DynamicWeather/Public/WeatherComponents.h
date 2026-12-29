@@ -32,6 +32,17 @@ class DYNAMICWEATHER_API UWeatherCloudComponent : public UActorComponent
 public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clouds")
     float MapExtentM = 120000.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clouds|Cirrus", meta=(ClampMin="0",ClampMax="1"))
+    float UpperCoverage = 0.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clouds|Cirrus", meta=(ClampMin="0"))
+    float UpperBaseM = 8200.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clouds|Cirrus", meta=(ClampMin="200"))
+    float UpperThicknessM = 1100.f;
+    FVector UpperAdvectionM = FVector::ZeroVector;
+    void BeginTypeBlend();
+    void BlendType(EWeatherCloudType Target,float Alpha);
+    float GetTypeWeight(int Index) const { return TypeWeights[Index]; }
+    float UpperBottom(const FWeatherState& State) const;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clouds")
     float Shear = .35f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clouds")
@@ -56,6 +67,9 @@ public:
     float Flash = 0.f;
     float FlashRadiusM = 1100.f;
     float MapSeed = 0.f;
+private:
+    float TypeWeights[8] = {1.f};
+    float StartWeights[8] = {1.f};
 };
 
 UCLASS(ClassGroup=Weather, BlueprintType)
@@ -93,10 +107,34 @@ public:
     FVector RippleCenter = FVector::ZeroVector;
     UPROPERTY(Transient) TObjectPtr<class UTextureRenderTarget2D> RippleSpare;
     float WaveTimeLeft = 0.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Precipitation|Shelter")
+    bool bCaptureShelter = true;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Precipitation|Shelter", meta=(ClampMin="0.1"))
+    float ShelterRefreshSeconds = 1.f;
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="Precipitation|Shelter")
+    TObjectPtr<class UTextureRenderTarget2D> RoofDepth;
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="Precipitation|Shelter")
+    FVector RoofOrigin = FVector::ZeroVector;
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="Precipitation|Shelter")
+    float RoofSpanCm = 0.f;
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="Precipitation|Shelter")
+    int32 CaptureCount = 0;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> RainMaterial;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> SnowMaterial;
+    UFUNCTION(BlueprintCallable, Category="Precipitation|Shelter")
+    void BindShelterMaterial(UMaterialInstanceDynamic* Material);
+    void DiscoverSurfaces();
+    void RefreshShelter(FVector Eye,double Radius,EWeatherQuality Quality,float Delta,bool Active);
     bool Sheltered(FVector WorldPosition) const;
     float LensWater = 0.f;
     FVector LastCamera = FVector::ZeroVector;
     double DropBudget = 0.;
+private:
+    UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponent2D> Capture;
+    TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Bound;
+    float Age=0.f;
+    void ApplyGrid(UMaterialInstanceDynamic* MID) const;
+    void UpdateBindings();
 };
 
 UCLASS(ClassGroup=Weather, BlueprintType)
@@ -133,6 +171,12 @@ public:
     float RadiusM = 1100.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Lightning")
     float SoundSpeedMPS = 343.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Lightning")
+    bool bUseRibbons = true;
+    UPROPERTY(Transient) TObjectPtr<class UNiagaraSystem> RibbonSystem;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UNiagaraComponent>> Strands;
+    TArray<FVector> Path;
+    TArray<FVector> Branch;
     FRandomStream Random;
     float Hazard = 0.f, Threshold = 1.f;
     float Age = 10.f;

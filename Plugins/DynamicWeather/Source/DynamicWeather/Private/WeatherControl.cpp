@@ -31,6 +31,7 @@ void ADynamicWeatherActor::SetWeatherState(FWeatherState NewState,float Duration
 void ADynamicWeatherActor::StartTransition(FWeatherState Value,const FWeatherTransition& Settings)
 {
     Value.Normalize();
+    Cloud->BeginTypeBlend();
     From = Current;
     To = Value;
     Blend = Settings;
@@ -40,6 +41,7 @@ void ADynamicWeatherActor::StartTransition(FWeatherState Value,const FWeatherTra
     else
     {
         Current = To;
+        Cloud->BlendType(To.CloudType,1.f);
         RefreshWeather();
         Notify(From);
     }

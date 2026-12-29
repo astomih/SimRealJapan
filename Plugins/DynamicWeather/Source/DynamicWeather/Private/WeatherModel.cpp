@@ -2,6 +2,7 @@
 
 void FWeatherState::Normalize()
 {
+    if (uint8(CloudType)>uint8(EWeatherCloudType::Cirrus)) CloudType=EWeatherCloudType::Cumulus;
     CloudCoverage = FMath::Clamp(CloudCoverage,0.f,1.f);
     CloudDensity = FMath::Clamp(CloudDensity,0.f,1.f);
     CloudErosion = FMath::Clamp(CloudErosion,0.f,1.f);
@@ -19,6 +20,12 @@ void FWeatherState::Normalize()
     if (WindVelocityMPS.ContainsNaN()) WindVelocityMPS = FVector::ZeroVector;
 }
 
+float FWeatherState::DensityWeight(float Alpha,const FWeatherTransition* T)
+{
+    if (!T || Alpha<=0.f || Alpha>=1.f) return FMath::Clamp(Alpha,0.f,1.f);
+    return T->Density ? FMath::Clamp(T->Density->GetFloatValue(Alpha),0.f,1.f) : FMath::SmoothStep(.18f,.76f,Alpha);
+}
+
 FWeatherState FWeatherState::Blend(const FWeatherState& A, const FWeatherState& B, float Alpha, const FWeatherTransition* T)
 {
     if (Alpha <= 0.f) return A;
@@ -29,7 +36,7 @@ FWeatherState FWeatherState::Blend(const FWeatherState& A, const FWeatherState& 
         return Curve ? FMath::Clamp(Curve->GetFloatValue(Alpha),0.f,1.f) : FMath::SmoothStep(Start,End,Alpha);
     };
     const float Coverage = Weight(T ? T->Coverage.Get() : nullptr,0.f,.5f);
-    const float Density = Weight(T ? T->Density.Get() : nullptr,.18f,.76f);
+    const float Density = DensityWeight(Alpha,T);
     const float Wind = Weight(T ? T->Wind.Get() : nullptr,.1f,.65f);
     const float Rain = Weight(T ? T->Rain.Get() : nullptr,.55f,1.f);
     const float Snow = Weight(T ? T->Snow.Get() : nullptr,.48f,1.f);

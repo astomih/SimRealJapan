@@ -30,10 +30,12 @@ static UMaterial* SpriteMaterial(bool Snow)
     Color->Constant=FLinearColor(.84,.92,1);
     Out->BaseColor.Connect(0,Color);
     auto* Mask=G.Code(Snow ?
-        TEXT("return .97*(1-smoothstep(.13,.49,length(UV-.5)))*saturate(min(Age,1-Age)*10);") :
-        TEXT("return .45*(1-smoothstep(.016,.055,abs(UV.x-.5)))*(1-smoothstep(.05,.5,abs(UV.y-.5)))*saturate(min(Age,1-Age)*10);"),-330,80);
+        TEXT("return OpenSky*Style.x*(1-smoothstep(.1,Style.y,length(UV-.5)))*saturate(min(Age,1-Age)*10);") :
+        TEXT("return OpenSky*Style.x*(1-smoothstep(.01,Style.y,abs(UV.x-.5)))*(1-smoothstep(.035,Style.z,abs(UV.y-.5)))*saturate(min(Age,1-Age)*10);"),-330,80);
     G.Bind(Mask,TEXT("UV"),G.Node<UMaterialExpressionTextureCoordinate>(-750,50));
     G.Bind(Mask,TEXT("Age"),G.Node<UMaterialExpression>(-750,250,LoadClass<UMaterialExpression>(nullptr,TEXT("/Script/Engine.MaterialExpressionParticleRelativeTime"))));
+    G.Bind(Mask,TEXT("Style"),G.Vector(TEXT("DropStyle"),Snow ? FLinearColor(.97,.49,.5,0) : FLinearColor(.45,.055,.5,0),-480));
+    G.Bind(Mask,TEXT("OpenSky"),G.Shelter(G.Node<UMaterialExpressionWorldPosition>(-1780,500)));
     Out->Opacity.Connect(0,Mask);
     return G.Finish() ? G.Mat : nullptr;
 }
@@ -55,6 +57,10 @@ static bool BuildParticles(bool Snow)
     Data->FixedBounds=FBox(FVector(-15000),FVector(15000));
     auto* Renderer=CastChecked<UNiagaraSpriteRendererProperties>(Data->GetRenderers()[0]);
     Renderer->Material=Material;
+    auto& MaterialVar=Renderer->MaterialUserParamBinding.Parameter;
+    MaterialVar.SetName(TEXT("User.WeatherMaterial"));
+    System->GetExposedParameters().AddParameter(MaterialVar);
+    System->GetExposedParameters().SetUObject(Material,MaterialVar);
     Renderer->Alignment=Snow ? ENiagaraSpriteAlignment::Unaligned : ENiagaraSpriteAlignment::VelocityAligned;
 
     auto* Graph=CastChecked<UNiagaraScriptSource>(Data->GraphSource)->NodeGraph.Get();
@@ -92,7 +98,7 @@ static bool BuildParticles(bool Snow)
     Link(Box,TEXT("Box Size"),TEXT("User.Region"),FNiagaraTypeDefinition::GetVec3Def(),FVector3f(2400,2400,600));
     TArray<FNiagaraVariable> Vars={FNiagaraVariable(FNiagaraTypeDefinition::GetVec2Def(),TEXT("Particles.SpriteSize")),
                                   FNiagaraVariable(FNiagaraTypeDefinition::GetFloatDef(),TEXT("Particles.Lifetime"))};
-    TArray<FString> Values={Snow ? TEXT("(X=2.6,Y=2.6)") : TEXT("(X=10,Y=20)"), Snow ? TEXT("3.5") : TEXT("1.35")};
+    TArray<FString> Values={Snow ? TEXT("(X=2.6,Y=2.6)") : TEXT("(X=10,Y=32)"), Snow ? TEXT("3.5") : TEXT("1.35")};
     FNiagaraStackGraphUtilities::AddParameterModuleToStack(Vars,*Spawn,INDEX_NONE,Values);
     if (Snow)
     {

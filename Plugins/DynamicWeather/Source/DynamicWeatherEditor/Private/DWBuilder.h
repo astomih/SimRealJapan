@@ -8,6 +8,8 @@
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionAppendVector.h"
 #include "Materials/MaterialExpressionTextureObject.h"
+#include "Materials/MaterialExpressionTextureObjectParameter.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
@@ -87,6 +89,34 @@ struct FGraph
         FCustomInput& Arg = Expr->Inputs.AddDefaulted_GetRef();
         Arg.InputName = Key;
         Arg.Input.Connect(Index,Input);
+    }
+
+    UMaterialExpression* RoofTexture()
+    {
+        auto* Depth=Node<UMaterialExpressionTextureObjectParameter>(-1770,1020);
+        Depth->ParameterName=TEXT("RoofDepth");
+        Depth->Texture=LoadObject<UTexture2D>(nullptr,TEXT("/DynamicWeather/Textures/T_WeatherMap.T_WeatherMap"));
+        Depth->SamplerType=SAMPLERTYPE_LinearColor;
+        Depth->UpdateParameterGuid(true,true);
+        return Depth;
+    }
+
+    UMaterialExpression* Shelter(UMaterialExpression* World)
+    {
+        auto* Depth=RoofTexture();
+        auto* Mask=Code(TEXT(R"(
+if(Grid.w<=0) return 1;
+float2 uv=(Point.xy-Grid.xy)/Grid.w+.5;
+float2 edge=min(uv,1-uv);
+if(min(edge.x,edge.y)<=0) return 1;
+float depth=Roof.SampleLevel(RoofSampler,uv,0).r;
+float below=Grid.z-Point.z-depth;
+return depth<=0 ? 1 : 1-smoothstep(4,12,below);
+)"),-980,730);
+        Bind(Mask,TEXT("Point"),World);
+        Bind(Mask,TEXT("Roof"),Depth);
+        Bind(Mask,TEXT("Grid"),Vector(TEXT("RoofGrid"),FLinearColor(0,0,0,0),750));
+        return Mask;
     }
 
     bool Finish()

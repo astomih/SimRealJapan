@@ -11,6 +11,7 @@ bool BuildPrecipitation();
 bool BuildTransientFX();
 bool BuildOptics();
 bool BuildSounds();
+bool BuildRibbon();
 bool BuildSample();
 bool BuildSurface();
 bool BuildCloud(UTexture* Base,UTexture* Detail,UTexture* Curl,UTexture* Profile,UTexture* Map);
@@ -111,5 +112,5 @@ int32 UDWGenerateCommandlet::Main(const FString& Params)
 {
     uint32 Seed = 42;
     FParse::Value(*Params,TEXT("Seed="),Seed);
-    return DWAssets::Presets() && DWAssets::Clouds(Seed) && DWAssets::BuildSurface() && DWAssets::BuildPrecipitation() && DWAssets::BuildTransientFX() && DWAssets::BuildOptics() && DWAssets::BuildSounds() && DWAssets::BuildSample() ? 0 : 1;
+    return DWAssets::Presets() && DWAssets::Clouds(Seed) && DWAssets::BuildSurface() && DWAssets::BuildPrecipitation() && DWAssets::BuildTransientFX() && DWAssets::BuildOptics() && DWAssets::BuildSounds() && DWAssets::BuildRibbon() && DWAssets::BuildSample() ? 0 : 1;
 }

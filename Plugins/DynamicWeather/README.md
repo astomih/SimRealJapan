@@ -33,16 +33,26 @@ dw.weather preset Thunderstorm 20
 dw.weather visibility 1200
 dw.weather wind 5 -3 0
 dw.weather debug 1
+dw.weather overlay 1
+dw.weather overlay 2
+dw.weather overlay 0
 ```
 
 15 種の WP_ アセットは編集可能です。晴天から雷雨、雪、吹雪、濃霧、砂嵐まで含みます。Sandstorm は霞、視程、強風の設定です。砂粒の専用描画は未実装です。
+
+## 0.2 の操作
+
+- **雲を二層にする**　Cloud の Upper Coverage を 0.55 にします。上層は既定で高度 8,200 m から厚さ 1,100 m の巻雲です。0 で無効になります。WeatherLab の Between は高度 5,100 m から両層を見た例です。
+- **雨宿りを試す**　High 以上で HeavyRain を選び、レベル原点から右手の屋根、または後方の高架・トンネルに入ります。屋根下と開けた路面で雨雪や反射を比較できます。地面に使う材質とタグの設定は [地表への追加](Docs/MaterialDesign.md#地表への追加) を参照してください。
+- **分布を見る**　プレイ中の Overlay は 1 が Weather Map、2 が遮蔽深度、0 が非表示です。右上の図は右が +X、下が +Y。遮蔽図では視点より高い面が橙、低い面が青です。遮蔽キャプチャが無効なら茶色になります。
+- **雷を落とす**　Trigger Lightning にワールド座標を cm で渡します。雲底より高い終点では横に広がる雲間放電になります。Lightning の Use Ribbons で Niagara Ribbon とメッシュ表示を切り替えられます。
 
 ## 応用と制限
 
 - **Weather Zone** は任意の場所に追加する球形の領域です。Visibility M を正にすると局所霧が有効になり、Height Fraction で地表霧の割合を変えられます。Wind Offset MPS、Temperature Offset C、Block Precipitation はプレイ中の座標照会にも反映されます。Blueprint で変更した場合は Refresh Zone を呼びます。
 - **Weather Feed** でファイル、HTTP、外部シミュレーターと接続できます。気象庁と Cesium 固有の変換は呼び出し側で行います。[入力例とデータ経路](Docs/Architecture.md) を参照してください。
 - 地面には同梱の Material Function、海面には着弾イベントと Ripple Height を利用できます。既存マテリアルへの接続は任意です。[接続手順](Docs/MaterialDesign.md) を参照してください。
-- 体積雲は単層、降水演出は第 1 カメラ基準です。雨の部分遮蔽、雷の描画方式、上空の画質などに制約があります。未完了項目は [TASKS](TASKS.md) にまとめています。
+- 降水演出は第 1 カメラ基準です。部分遮蔽はカメラ周辺のみ有効です。雲上から遠景を見ると繰り返しや境界が見える場合があります。未完了項目は [TASKS](TASKS.md) にまとめています。
 
 [アーキテクチャ](Docs/Architecture.md) ・ [開発計画](Docs/ImplementationPlan.md) ・ [モデルと単位](Docs/WeatherModel.md) ・ [マテリアル](Docs/MaterialDesign.md) ・ [検証と再生成](Docs/Testing.md)
 

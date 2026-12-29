@@ -12,6 +12,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
+#include "SceneView.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "DrawDebugHelpers.h"
@@ -79,6 +80,14 @@ ADynamicWeatherActor::ADynamicWeatherActor()
     Sun->SetCastVolumetricShadow(true);
 }
 
+void ADynamicWeatherActor::OverrideBlendableSettings(FSceneView& View,float Weight) const
+{
+    if (!Optics || !View.State || Weight<=0.f) return;
+    // 通常のブレンドはスカラーとベクトルだけを複製する。遮蔽用 RT を含む MID を直接渡す。
+    const FPostProcessMaterialNode Node(Optics.Get(),BL_SceneColorAfterTonemapping,0,false);
+    View.FinalPostProcessSettings.BlendableManager.PushBlendableData(Weight,Node);
+}
+
 void ADynamicWeatherActor::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
@@ -94,11 +103,19 @@ void ADynamicWeatherActor::InitializeWeather()
         if (auto* Parent=LoadObject<UMaterialInterface>(nullptr,TEXT("/DynamicWeather/Materials/M_DWOptics.M_DWOptics")))
         {
             Optics=UMaterialInstanceDynamic::Create(Parent,this);
-            Post->AddOrUpdateBlendable(Optics.Get());
+            Post->Settings.WeightedBlendables.Array.RemoveAll([Parent](const FWeightedBlendable& Item)
+            {
+                const auto* M=Cast<UMaterialInstanceDynamic>(Item.Object);
+                return M && M->Parent==Parent;
+            });
+            Post->AddOrUpdateBlendable(this);
         }
     }
+    if (Optics) Precipitation->BindShelterMaterial(Optics);
     Current = InitialPreset ? InitialPreset->State : InitialState;
     Current.Normalize();
+    bTransition=false;
+    Cloud->BlendType(Current.CloudType,1.f);
     Source = InitialPreset ? EWeatherSource::Preset : EWeatherSource::Fixed;
     SetRandomSeed(Time->Clock.RandomSeed);
     SetActorTickInterval(1.f/FMath::Clamp(UpdateHz,1.f,120.f));
@@ -109,6 +126,7 @@ void ADynamicWeatherActor::BeginPlay()
 {
     Super::BeginPlay();
     Audio->Initialize();
+    Precipitation->DiscoverSurfaces();
     if (auto* Sub = GetWorld()->GetSubsystem<UDynamicWeatherSubsystem>()) Sub->Register(this);
     InitializeWeather();
 }
@@ -116,6 +134,7 @@ void ADynamicWeatherActor::BeginPlay()
 void ADynamicWeatherActor::EndPlay(const EEndPlayReason::Type Reason)
 {
     if (auto* Sub = GetWorld()->GetSubsystem<UDynamicWeatherSubsystem>()) Sub->Unregister(this);
+    ReleaseExisting();
     Super::EndPlay(Reason);
 }
 
@@ -130,18 +149,107 @@ void ADynamicWeatherActor::RefreshWeather()
     Cloud->Apply(Volume,Current,Quality);
 }
 
+void ADynamicWeatherActor::Destroyed()
+{
+    ReleaseExisting();
+    Super::Destroyed();
+}
+
+void ADynamicWeatherActor::ReleaseExisting()
+{
+    for (auto* Restore : {&RestoreSun,&RestoreSky,&RestoreAir,&RestoreFog})
+    {
+        Restore->ExecuteIfBound();
+        Restore->Unbind();
+    }
+}
+
+namespace
+{
+FSimpleDelegate Snapshot(UDirectionalLightComponent* C)
+{
+    return FSimpleDelegate::CreateWeakLambda(C,[C,Rotation=C->GetRelativeRotation(),Lux=C->Intensity,
+        Solar=bool(C->bAtmosphereSunLight),Index=C->AtmosphereSunLightIndex,Clouds=bool(C->bCastCloudShadows),
+        Air=bool(C->bCastShadowsOnAtmosphere),OnClouds=bool(C->bCastShadowsOnClouds),Strength=C->CloudShadowStrength,
+        Atmospheric=C->CloudShadowOnAtmosphereStrength,Extent=C->CloudShadowExtent,Resolution=C->CloudShadowMapResolutionScale,
+        Occlusion=bool(C->bEnableLightShaftOcclusion),Bloom=bool(C->bEnableLightShaftBloom),Scale=C->BloomScale]()
+    {
+        C->SetRelativeRotation(Rotation);
+        C->SetIntensity(Lux);
+        C->SetAtmosphereSunLight(Solar);
+        C->SetAtmosphereSunLightIndex(Index);
+        C->bCastCloudShadows=Clouds;
+        C->bCastShadowsOnAtmosphere=Air;
+        C->bCastShadowsOnClouds=OnClouds;
+        C->CloudShadowStrength=Strength;
+        C->CloudShadowOnAtmosphereStrength=Atmospheric;
+        C->CloudShadowExtent=Extent;
+        C->CloudShadowMapResolutionScale=Resolution;
+        C->SetEnableLightShaftOcclusion(Occlusion);
+        C->SetEnableLightShaftBloom(Bloom);
+        C->SetBloomScale(Scale);
+        C->MarkRenderStateDirty();
+    });
+}
+
+FSimpleDelegate Snapshot(USkyLightComponent* C)
+{
+    return FSimpleDelegate::CreateWeakLambda(C,[C,Realtime=C->bRealTimeCapture,Intensity=C->Intensity]()
+    {
+        C->SetRealTimeCapture(Realtime);
+        C->SetIntensity(Intensity);
+    });
+}
+
+FSimpleDelegate Snapshot(USkyAtmosphereComponent* C)
+{
+    return FSimpleDelegate::CreateWeakLambda(C,[C,Rayleigh=C->RayleighScatteringScale,
+        Mie=C->MieScatteringScale,Absorption=C->OtherAbsorptionScale]()
+    {
+        C->SetRayleighScatteringScale(Rayleigh);
+        C->SetMieScatteringScale(Mie);
+        C->SetOtherAbsorptionScale(Absorption);
+    });
+}
+
+FSimpleDelegate Snapshot(UExponentialHeightFogComponent* C)
+{
+    return FSimpleDelegate::CreateWeakLambda(C,[C,Density=C->FogDensity,Falloff=C->FogHeightFalloff,
+        Volumetric=C->bEnableVolumetricFog,Distance=C->VolumetricFogDistance,
+        Extinction=C->VolumetricFogExtinctionScale,Distribution=C->VolumetricFogScatteringDistribution]()
+    {
+        C->SetFogDensity(Density);
+        C->SetFogHeightFalloff(Falloff);
+        C->SetVolumetricFog(Volumetric);
+        C->SetVolumetricFogDistance(Distance);
+        C->SetVolumetricFogExtinctionScale(Extinction);
+        C->SetVolumetricFogScatteringDistribution(Distribution);
+    });
+}
+
+template<typename T>
+T* Resolve(T* Owned,AActor* Other,FSimpleDelegate& Restore)
+{
+    T* External=IsValid(Other) && Other!=Owned->GetOwner() && Other->GetWorld()==Owned->GetWorld()
+        ? Other->FindComponentByClass<T>() : nullptr;
+    if (!IsValid(External)) External=nullptr;
+    if (Restore.IsBound() && !Restore.IsBoundToObject(External))
+    {
+        Restore.ExecuteIfBound();
+        Restore.Unbind();
+    }
+    if (External && !Restore.IsBound()) Restore=Snapshot(External);
+    Owned->SetVisibility(!External);
+    return External ? External : Owned;
+}
+}
+
 void ADynamicWeatherActor::Lighting()
 {
-    auto Resolve = []<typename T>(T* Owned,AActor* Other)
-    {
-        T* External = IsValid(Other) ? Other->FindComponentByClass<T>() : nullptr;
-        Owned->SetVisibility(!External);
-        return External ? External : Owned;
-    };
-    auto* Key = Resolve(Sun.Get(),ExistingSun);
-    auto* Fill = Resolve(Sky.Get(),ExistingSky);
-    auto* Air = Resolve(Atmosphere.Get(),ExistingAtmosphere);
-    auto* Haze = Resolve(Fog.Get(),ExistingFog);
+    auto* Key = Resolve(Sun.Get(),ExistingSun,RestoreSun);
+    auto* Fill = Resolve(Sky.Get(),ExistingSky,RestoreSky);
+    auto* Air = Resolve(Atmosphere.Get(),ExistingAtmosphere,RestoreAir);
+    auto* Haze = Resolve(Fog.Get(),ExistingFog,RestoreFog);
     const float Day = FMath::SmoothStep(-5.f,3.f,Time->SunElevation);
     Key->SetWorldRotation((-Time->ToSun).Rotation());
     Key->SetAtmosphereSunLight(true);
@@ -149,8 +257,10 @@ void ADynamicWeatherActor::Lighting()
     Key->SetIntensity(Day*SunLux);
     const bool Low = Quality==EWeatherQuality::Low;
     const float Res = .25f+.375f*int(Quality);
+    constexpr float ShadowRangeScale[]={0.25f,.6f,1.f,1.25f,1.5f};
+    const float Extent=Cloud->ShadowDistanceKm*ShadowRangeScale[int(Quality)];
     if (Key->bCastCloudShadows==Low || !Key->bCastShadowsOnAtmosphere || !Key->bCastShadowsOnClouds ||
-        Key->CloudShadowStrength!=Cloud->ShadowStrength || Key->CloudShadowExtent!=Cloud->ShadowDistanceKm ||
+        Key->CloudShadowStrength!=Cloud->ShadowStrength || Key->CloudShadowExtent!=Extent ||
         Key->CloudShadowMapResolutionScale!=Res)
     {
         Key->bCastCloudShadows = !Low;
@@ -158,7 +268,7 @@ void ADynamicWeatherActor::Lighting()
         Key->bCastShadowsOnClouds = true;
         Key->CloudShadowStrength = Cloud->ShadowStrength;
         Key->CloudShadowOnAtmosphereStrength = Cloud->ShadowStrength;
-        Key->CloudShadowExtent = Cloud->ShadowDistanceKm;
+        Key->CloudShadowExtent = Extent;
         Key->CloudShadowMapResolutionScale = Res;
         Key->MarkRenderStateDirty();
     }
@@ -188,6 +298,7 @@ void ADynamicWeatherActor::AdvanceWeather(float Seconds)
     {
         Progress = FMath::Min(1.f,Progress+Seconds/Blend.Seconds);
         Current = FWeatherState::Blend(From,To,Progress,&Blend);
+        Cloud->BlendType(To.CloudType,FWeatherState::DensityWeight(Progress,&Blend));
         const bool Completed = Progress>=1.f;
         bTransition = !Completed;
         Notify(Previous);
@@ -195,6 +306,8 @@ void ADynamicWeatherActor::AdvanceWeather(float Seconds)
     }
     const FVector Base(0,0,Current.CloudBaseHeightM);
     Cloud->Advance(Wind->Sample(Current,Base,Elapsed,Time->Clock.RandomSeed),Sim);
+    if (Cloud->UpperCoverage>0.f)
+        Cloud->UpperAdvectionM+=Wind->Sample(Current,FVector(0,0,Cloud->UpperBottom(Current)),Elapsed,Time->Clock.RandomSeed)*Sim;
     Environment->Accumulation.Integrate(Current,Sim);
     const float OldElevation = Time->SunElevation;
     if (OldUTC.GetTicks()/ETimespan::TicksPerSecond!=Time->Clock.DateTimeUTC.GetTicks()/ETimespan::TicksPerSecond)
@@ -263,7 +376,9 @@ void ADynamicWeatherActor::UpdateEffects(float Delta)
         Optics->SetVectorParameterValue(TEXT("MoonDir"),FLinearColor(MoonVector.X,MoonVector.Y,MoonVector.Z,Time->MoonIllumination));
         Optics->SetVectorParameterValue(TEXT("SkyData"),FLinearColor(Time->Sidereal,FMath::DegreesToRadians(Time->Location.Latitude),Cover,StarIntensity));
         Optics->SetVectorParameterValue(TEXT("Lens"),FLinearColor(bLensDrops ? Precipitation->LensWater : 0.f,Elapsed,Current.WindVelocityMPS.X,0));
-        Post->SetVisibility(Time->SunElevation<1.f || Precipitation->LensWater>0 || Rain>0);
+        const FVector UV=(LocalMeters(Eye)-Cloud->AdvectionM)/FMath::Max(100.f,Cloud->MapExtentM)+FVector(Cloud->MapSeed);
+        Optics->SetVectorParameterValue(TEXT("Overlay"),FLinearColor(int(Overlay),UV.X,UV.Y,Eye.Z));
+        Post->SetVisibility(Time->SunElevation<1.f || Precipitation->LensWater>0 || Rain>0 || Overlay!=EWeatherOverlay::None);
     }
     if (Collection)
     {

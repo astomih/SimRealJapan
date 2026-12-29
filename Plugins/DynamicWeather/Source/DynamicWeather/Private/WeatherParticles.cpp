@@ -1,8 +1,11 @@
 #include "DynamicWeatherActor.h"
 #include "WeatherWaves.h"
+#include "DynamicWeatherSubsystem.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "NiagaraDataInterfaceArrayFunctionLibrary.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -20,10 +23,26 @@ void ADynamicWeatherActor::InitializeParticles()
     if (GetNetMode()==NM_DedicatedServer) return;
     RainFX->SetAsset(LoadObject<UNiagaraSystem>(nullptr,TEXT("/DynamicWeather/Niagara/NS_DWRain.NS_DWRain")));
     SnowFX->SetAsset(LoadObject<UNiagaraSystem>(nullptr,TEXT("/DynamicWeather/Niagara/NS_DWSnow.NS_DWSnow")));
+    auto Bind=[this](UNiagaraComponent* FX,TObjectPtr<UMaterialInstanceDynamic>& MID,const TCHAR* Path)
+    {
+        if (!MID)
+        {
+            if (auto* Parent=LoadObject<UMaterialInterface>(nullptr,Path))
+                MID=UMaterialInstanceDynamic::Create(Parent,Precipitation);
+        }
+        if (MID)
+        {
+            Precipitation->BindShelterMaterial(MID.Get());
+            FX->SetVariableMaterial(TEXT("User.WeatherMaterial"),MID.Get());
+        }
+    };
+    Bind(RainFX,Precipitation->RainMaterial,TEXT("/DynamicWeather/Materials/M_DWRain.M_DWRain"));
+    Bind(SnowFX,Precipitation->SnowMaterial,TEXT("/DynamicWeather/Materials/M_DWSnow.M_DWSnow"));
     Splashes->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane")));
     Splashes->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/DynamicWeather/Materials/M_DWSplash.M_DWSplash")));
     Bolt->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
     Bolt->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/DynamicWeather/Materials/M_DWBolt.M_DWBolt")));
+    Lightning->RibbonSystem=LoadObject<UNiagaraSystem>(nullptr,TEXT("/DynamicWeather/Niagara/NS_DWLightning.NS_DWLightning"));
     Impacts.Reserve(MaxImpacts);
     SplashTransforms.Reserve(MaxImpacts);
 }
@@ -31,15 +50,40 @@ void ADynamicWeatherActor::InitializeParticles()
 void ADynamicWeatherActor::UpdateParticles(float Delta,FVector Eye)
 {
     if (GetNetMode()==NM_DedicatedServer) return;
-    Bolt->SetVisibility(Lightning->Intensity()>.075f);
+    const bool Lit=Lightning->Intensity()>.075f;
+    Bolt->SetVisibility(Lit && Bolt->GetInstanceCount()>0);
+    for (const auto& Strand : Lightning->Strands)
+    {
+        if (!Strand->IsActive()) continue;
+        if (Lightning->Age>.7f) Strand->DeactivateImmediate();
+        else
+        {
+            Strand->SetVisibility(Lit);
+            Strand->SetPaused(Time->Clock.bPaused);
+        }
+    }
     const FVector Motion=bHasEye ? (Eye-Precipitation->LastCamera)/FMath::Max(.001f,Delta) : FVector::ZeroVector;
     bHasEye=true;
     Precipitation->LastCamera=Eye;
     const bool Wet=Current.RainRateMMPerHour+Current.SnowRateMMPerHour>0;
-    if (!Wet && Precipitation->WaveTimeLeft<=0 && !Impacts.Num() && !RainFX->IsActive() && !SnowFX->IsActive()) return;
-    const FWeatherState Local=GetWeatherAtLocation(Eye);
-    const float Budget=Budgets[int(Quality)];
     const double Radius=FMath::Clamp(Precipitation->RadiusM,3.f,60.f)*DW::CmPerM;
+    const auto& Surface=Environment->Accumulation;
+    const bool SurfaceActive=Surface.Wetness>0 || Surface.SnowDepthM>0 || Surface.PuddleAmount>0 || Surface.IceAmount>0;
+    Precipitation->RefreshShelter(Eye,Radius,Quality,Delta,Wet || SurfaceActive || Overlay==EWeatherOverlay::Shelter);
+    if (!Wet && Precipitation->WaveTimeLeft<=0 && !Impacts.Num() && !RainFX->IsActive() && !SnowFX->IsActive()) return;
+    FWeatherState Local=GetWeatherAtLocation(Eye);
+    const float Budget=Budgets[int(Quality)];
+    // 粒子は屋根の外でも生成し、遮蔽された画素だけを深度で除く。
+    if (Precipitation->RoofSpanCm>0.f && Wet && LocalMeters(Eye).Z<=Current.CloudBaseHeightM+Current.CloudThicknessM)
+    {
+        const auto* Sub=GetWorld()->GetSubsystem<UDynamicWeatherSubsystem>();
+        if (!Sub || !Sub->SampleZones(Eye).bSheltered)
+        {
+            const float Mask=Cloud->RainMask(LocalMeters(Eye));
+            Local.RainRateMMPerHour=Current.RainRateMMPerHour*Mask;
+            Local.SnowRateMMPerHour=Current.SnowRateMMPerHour*Mask;
+        }
+    }
     auto Emit=[&](UNiagaraComponent* FX,float Rate,bool Snow)
     {
         if (!FX->GetAsset()) return;
@@ -47,6 +91,13 @@ void ADynamicWeatherActor::UpdateParticles(float Delta,FVector Eye)
         {
             if (FX->IsActive()) FX->DeactivateImmediate();
             return;
+        }
+        if (auto* MID=Snow ? Precipitation->SnowMaterial.Get() : Precipitation->RainMaterial.Get())
+        {
+            const float T=FMath::Sqrt(FMath::Min(1.f,Rate/(Snow ? 10.f : 32.f)));
+            const FLinearColor Style=Snow ? FLinearColor(.65f+.35f*T,.28f+.21f*T,0,0) :
+                FLinearColor(.22f+.42f*T,.032f+.046f*T,.16f+.33f*T,0);
+            MID->SetVectorParameterValue(TEXT("DropStyle"),Style);
         }
         const double Fall=Snow ? 145. : 680.+260.*FMath::Min(1.f,Rate/20.f);
         const double Lead=Snow ? 1.15 : .68;
@@ -149,24 +200,73 @@ void ADynamicWeatherActor::BuildBolt(FVector End)
 {
     if (GetNetMode()==NM_DedicatedServer) return;
     Bolt->ClearInstances();
-    TArray<FTransform> Segments;
-    const auto Branch=[&](auto&& Self,FVector A,FVector B,int Depth,float Width)->void
+    for (const auto& Strand:Lightning->Strands) Strand->DeactivateImmediate();
+    const bool Ribbons=Lightning->bUseRibbons && Lightning->RibbonSystem && Lightning->RibbonSystem->IsValid();
+    const double BaseZ=GetActorLocation().Z+Current.CloudBaseHeightM*DW::CmPerM;
+    const bool Intercloud=End.Z>BaseZ;
+    const double Bearing=Lightning->Random.FRand()*UE_TWO_PI;
+    const double Spread=Intercloud ? Lightning->RadiusM*DW::CmPerM*1.65 : 23000.;
+    const FVector Start(End.X+Spread*FMath::Cos(Bearing),End.Y+Spread*FMath::Sin(Bearing),
+        Intercloud ? End.Z+Current.CloudThicknessM*6. : BaseZ+Current.CloudThicknessM*30.);
+    FRandomStream Noise(Lightning->Random.GetUnsignedInt());
+    auto Generate=[&](TArray<FVector>& Points,FVector A,FVector B,int Depth)
     {
-        const double Length=FVector::Distance(A,B);
-        if (Depth==0)
+        const int Count=1<<Depth;
+        Points.SetNumUninitialized(Count+1,EAllowShrinking::No);
+        Points[0]=A;
+        Points[Count]=B;
+        for (int Step=Count; Step>1; Step/=2)
         {
-            Segments.Emplace(FRotationMatrix::MakeFromZ(B-A).ToQuat(),(A+B)*.5,FVector(Width,Width,Length/DW::CmPerM+.01));
+            for (int I=0; I<Count; I+=Step)
+            {
+                const FVector Left=Points[I],Right=Points[I+Step];
+                Points[I+Step/2]=(Left+Right)*.5+Noise.VRand()*FVector::Distance(Left,Right)*.155;
+            }
+        }
+    };
+    TArray<FTransform> Segments;
+    auto Draw=[&](const TArray<FVector>& Points,int Index,float WidthCm)
+    {
+        if (Ribbons)
+        {
+            if (!Lightning->Strands.IsValidIndex(Index))
+            {
+                auto* FX=NewObject<UNiagaraComponent>(this,NAME_None,RF_Transient);
+                FX->SetAutoActivate(false);
+                FX->SetAsset(Lightning->RibbonSystem);
+                FX->RegisterComponent();
+                Lightning->Strands.Add(FX);
+            }
+            auto* FX=Lightning->Strands[Index].Get();
+            FX->SetWorldLocation(Points[0]);
+            FX->SetVariableInt(TEXT("User.PointCount"),Points.Num());
+            FX->SetVariableFloat(TEXT("User.Width"),WidthCm);
+            UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayPosition(FX,TEXT("User.Points"),Points);
+            FX->SetVisibility(true);
+            FX->Activate(true);
             return;
         }
-        const FVector Mid=(A+B)*.5+Lightning->Random.VRand()*Length*.165;
-        Self(Self,A,Mid,Depth-1,Width);
-        Self(Self,Mid,B,Depth-1,Width*.96f);
-        if (Depth>=3 && Lightning->Random.FRand()<.21f)
-            Self(Self,Mid,Mid+(B-A)*.28+Lightning->Random.VRand()*Length*.35,Depth-2,Width*.43f);
+        for (int I=1; I<Points.Num(); ++I)
+        {
+            const FVector A=Points[I-1],B=Points[I];
+            const double W=WidthCm*.002;
+            Segments.Emplace(FRotationMatrix::MakeFromZ(B-A).ToQuat(),(A+B)*.5,FVector(W,W,FVector::Distance(A,B)/DW::CmPerM+.01));
+        }
     };
-    const double BaseZ=GetActorLocation().Z+Current.CloudBaseHeightM*DW::CmPerM;
-    const FVector Start(End.X+23000,End.Y-14000,FMath::Max(BaseZ,End.Z)+Current.CloudThicknessM*30.);
-    Branch(Branch,Start,End,4+int(Quality),1.4f);
-    Bolt->AddInstances(Segments,false,true,false);
-    Bolt->SetVisibility(true);
+    const int Depth=4+int(Quality);
+    Generate(Lightning->Path,Start,End,Depth);
+    Draw(Lightning->Path,0,520.f);
+    for (int I=1; I<=1+int(Quality); ++I)
+    {
+        const int K=Noise.RandRange(2,Lightning->Path.Num()*3/4);
+        const FVector Origin=Lightning->Path[K];
+        const FVector Tip=Origin+(End-Start)*.14+Noise.VRand()*FVector::Distance(Start,End)*.16;
+        Generate(Lightning->Branch,Origin,Tip,Depth-2);
+        Draw(Lightning->Branch,I,170.f);
+    }
+    if (!Segments.IsEmpty())
+    {
+        Bolt->AddInstances(Segments,false,true,false);
+        Bolt->SetVisibility(true);
+    }
 }

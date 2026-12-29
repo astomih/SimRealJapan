@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/BlendableInterface.h"
 #include "WeatherComponents.h"
 #include "DynamicWeatherActor.generated.h"
 
@@ -17,12 +18,16 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDWWindChanged, FVector, Value);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDWTimeChanged, FDateTime, Value);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDWRainImpact, FVector, Position, float, Intensity);
 
+UENUM(BlueprintType)
+enum class EWeatherOverlay : uint8 { None, WeatherMap, Shelter };
+
 UCLASS(Blueprintable)
-class DYNAMICWEATHER_API ADynamicWeatherActor : public AActor
+class DYNAMICWEATHER_API ADynamicWeatherActor : public AActor, public IBlendableInterface
 {
     GENERATED_BODY()
 public:
     ADynamicWeatherActor();
+    virtual void OverrideBlendableSettings(FSceneView& View,float Weight) const override;
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -66,6 +71,8 @@ public:
     bool bPreview = false;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="General")
     bool bDebug = false;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Debug")
+    EWeatherOverlay Overlay = EWeatherOverlay::None;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Performance")
     EWeatherQuality Quality = EWeatherQuality::High;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Performance")
@@ -181,6 +188,9 @@ private:
     void StartTransition(FWeatherState Value,const FWeatherTransition& Settings);
     void Notify(const FWeatherState& Previous);
     void Lighting();
+    virtual void Destroyed() override;
+    void ReleaseExisting();
+    FSimpleDelegate RestoreSun, RestoreSky, RestoreAir, RestoreFog;
     void UpdateEffects(float Delta);
     UPROPERTY(Transient) FWeatherTransition Blend;
     FWeatherState Current, From, To;

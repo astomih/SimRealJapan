@@ -19,19 +19,46 @@ bool BuildOptics()
 float3 c=InputColor.rgb;
 float3 v=normalize(-ToEye);
 float2 uv=GetDefaultSceneTextureUV(Parameters,14);
+if(Overlay.x>.5){
+    float2 vp=GetViewportUV(Parameters);
+    float2 coord=float2(vp.x-1,vp.y)*View.ViewSizeAndInvSize.xy/(min(View.ViewSizeAndInvSize.x,View.ViewSizeAndInvSize.y)*.32)+float2(1.06,-.06);
+    float r=max(abs(coord.x-.5),abs(coord.y-.5));
+    if(r<.509){
+        if(r>.5) return float3(.025,.034,.049);
+        float2 d=abs(coord-.5);
+        if(min(d.x,d.y)<.004 && max(d.x,d.y)<.042) return float3(1,.84,.27);
+        if(Overlay.x<1.5){
+            float4 field=Map.SampleLevel(MapSampler,coord-.5+Overlay.yz,0);
+            float3 key=float3(field.r,field.g,field.b);
+            return key*(.45+.55*field.a);
+        }
+        if(Grid.w<1) return float3(.16,.08,.035);
+        float z=Grid.z-Roof.SampleLevel(RoofSampler,coord,0).r-Overlay.w;
+        return lerp(float3(.065,.26,.37),float3(1,.58,.14),smoothstep(-10,20,z))*(.58+.42*saturate(abs(z)*.001));
+    }
+}
 if(Lens.x>.001){
-    float2 q=uv*float2(36,20);
-    float i=floor(q.x);
-    q.x+=.16*sin(q.y*1.45+Lens.y)+Lens.z*.05*sin(Lens.y);
-    q.y-=Lens.y*(.55+.45*frac(sin(i*9.13)*457.));
-    float3 rnd=frac(sin(mul(floor(q),float2x3(71,36,19,23,12,79)))*7239.);
-    float2 d=frac(q)-(.25+.5*rnd.xy);
-    d.y*=.76;
-    float a=smoothstep(rnd.z,rnd.z+.12,Lens.x)*(.08+.12*rnd.x);
-    float r=length(d);
-    float mask=1-smoothstep(a,a+.015,r);
-    float2 tap=clamp(uv-d*.024,0.001,.999);
-    c=lerp(c,SceneTextureLookup(tap,14,false).rgb+.19*exp(-200*dot(d+.045,d+.045)),mask*saturate(a*24));
+    float2 vp=GetViewportUV(Parameters);
+    float2 aspect=float2(View.ViewSizeAndInvSize.x*View.ViewSizeAndInvSize.w,1);
+    float2 flow=vp*aspect-float2(Lens.z*.0035,.14)*Lens.y;
+    float2 slope=0;
+    float film=0;
+    [unroll] for(int layer=0;layer<3;++layer){
+        float2 q=flow*(9+layer*7)+float2(17,35)*layer;
+        q.y+=Lens.y*(.16+layer*1.14);
+        q.x+=.15*sin(q.y+Lens.y*.48);
+        float3 rnd=frac(sin(mul(floor(q),float2x3(71,36,19,23,12,79)))*7239.);
+        float2 d=frac(q)-(.22+.56*rnd.xy);
+        d.y*=.79;
+        float radius=.035+.105*rnd.y*rnd.y;
+        float2 n=d/radius;
+        float h=saturate(1-dot(n,n))*smoothstep(rnd.z,rnd.z+.18,Lens.x*.54);
+        slope+=n*h;
+        film+=h*h;
+    }
+    float2 tap=clamp(uv-slope*.035/aspect,.001,.999);
+    float gloss=pow(saturate(dot(slope,float2(-1.6,-1.7))),4)*.16;
+    c=lerp(c,SceneTextureLookup(tap,14,false).rgb*(.87+.12*saturate(film))+gloss,smoothstep(.01,.18,film));
 }
 if(SceneZ.r<1.e7 || v.z<-.05) return c;
 float sky=smoothstep(-.05,.09,v.z);
@@ -59,6 +86,10 @@ float3 bands=(angle-float3(.742,.722,.702))/.013;
 c+=sky*SunDir.w*.27*exp(-bands*bands)*smoothstep(0,.24,SunDir.z);
 return c;
 )"),-420,180,CMOT_Float3);
+    G.Bind(Node,TEXT("Overlay"),G.Vector(TEXT("Overlay"),FLinearColor(0,0,0,0),-850));
+    G.Bind(Node,TEXT("Grid"),G.Vector(TEXT("RoofGrid"),FLinearColor(0,0,0,0),760));
+    G.Bind(Node,TEXT("Roof"),G.RoofTexture());
+    G.Bind(Node,TEXT("Map"),G.Texture(LoadObject<UTexture2D>(nullptr,TEXT("/DynamicWeather/Textures/T_WeatherMap.T_WeatherMap")),1230));
     G.Bind(Node,TEXT("InputColor"),Color);
     G.Bind(Node,TEXT("SceneZ"),Depth);
     G.Bind(Node,TEXT("ToEye"),G.Node<UMaterialExpressionCameraVectorWS>(-900,210));

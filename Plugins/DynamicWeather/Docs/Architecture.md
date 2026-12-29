@@ -13,7 +13,7 @@
 ## World と更新
 
 1. ADynamicWeatherActor が構築時に InitialPreset または InitialState を読み、時刻とライティングを反映する。BeginPlay で World ごとの UDynamicWeatherSubsystem に登録する。EndPlay で登録を外す。
-2. 1 World に 1 Actor を想定する。複数登録時の取得対象は最後の Actor。World Partition の空間ロードを既定で無効にしている。既設の太陽、大気、環境光、霧を利用する場合は Existing の各参照を設定し、対象を Movable にする。参照先の値は書き換わる。破棄時の自動復元は行わない。
+2. 1 World に 1 Actor を想定する。複数登録時の取得対象は最後の Actor。World Partition の空間ロードを既定で無効にしている。既設の太陽、大気、環境光、霧を利用する場合は Existing の各参照を設定し、対象を Movable にする。初めて制御する時点で対象の値を記録し、参照切り替え時の RefreshWeather、EndPlay、Destroyed で有効な参照先に戻す。管理中の手動変更は復元対象外。記録はメモリ上のみであり、エディタで保存した変更を再起動後に取り消すものではない。
 3. Actor が 7 個の独自コンポーネントをまとめて既定 30 Hz で更新する。Time が時刻・天体、Cloud が移流と密度、Wind が風速場、Precipitation が遮蔽と波紋、Lightning が乱数と発光、Environment が積算と霧、Audio がミックスと音の遅延を担当する。
 4. MID は雲と画面効果に、World 別の MPC は地表に使う。GPU 粒子、地表着弾とカメラ効果は第 1 プレイヤー基準。複数視点の個別描画、ネットワーク同期は未対応。位置照会はプレイヤーに依存しない。
 

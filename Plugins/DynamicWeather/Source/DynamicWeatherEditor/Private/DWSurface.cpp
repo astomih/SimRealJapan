@@ -100,6 +100,7 @@ return normalize(float3(d*exp(-abs(r)*32)*sin(r*85)*saturate(Climate.x*.18)*Expo
     auto* Climate=Param(TEXT("Climate"),-130);
     auto* World=G.Node<UMaterialExpressionWorldPosition>(-1300,150);
     auto* Normal=G.Node<UMaterialExpressionVertexNormalWS>(-1300,380);
+    auto* Open=G.Shelter(World);
     auto Code=[&](const TCHAR* Body,int Y,ECustomMaterialOutputType Output)
     {
         auto* Node=G.Code(Body,-630,Y,Output);
@@ -107,6 +108,7 @@ return normalize(float3(d*exp(-abs(r)*32)*sin(r*85)*saturate(Climate.x*.18)*Expo
         G.Bind(Node,TEXT("C"),Climate);
         G.Bind(Node,TEXT("P"),World);
         G.Bind(Node,TEXT("N"),Normal);
+        G.Bind(Node,TEXT("OpenSky"),Open);
         return Node;
     };
     auto* Data=G.Mat->GetEditorOnlyData();
@@ -114,15 +116,16 @@ return normalize(float3(d*exp(-abs(r)*32)*sin(r*85)*saturate(Climate.x*.18)*Expo
 float2 grid=abs(frac(P.xy*.002)-.5);
 float stripe=smoothstep(.494,.498,max(grid.x,grid.y));
 float noise=.5+.5*sin(P.x*.013)*sin(P.y*.012);
-float3 base=lerp(float3(.105,.133,.151),float3(.18,.205,.219),noise)+stripe*.11;
-return lerp(base*(1-.55*S.r),float3(.8,.88,.94),saturate(S.b*25)*saturate(N.z));
+float fade=1-smoothstep(6,120,length(fwidth(P.xy)));
+float3 base=lerp(float3(.105,.133,.151),float3(.18,.205,.219),lerp(.5,noise,fade))+stripe*.11*fade;
+return lerp(base*(1-.55*S.r*OpenSky),float3(.8,.88,.94),saturate(S.b*25)*saturate(N.z)*OpenSky);
 )"),-420,CMOT_Float3));
-    Data->Roughness.Connect(0,Code(TEXT("return lerp(.79,.065,saturate(S.x*.54+S.w*.4+smoothstep(.28,.72,S.y+.17*sin(P.x*.014)*cos(P.y*.01))*saturate(N.z)));"),0,CMOT_Float1));
+    Data->Roughness.Connect(0,Code(TEXT("return lerp(.79,.065,OpenSky*saturate(S.x*.54+S.w*.4+smoothstep(.28,.72,S.y+.17*sin(P.x*.014)*cos(P.y*.01))*saturate(N.z)));"),0,CMOT_Float1));
     Data->Normal.Connect(0,Code(TEXT(R"(
 float2 g=P.xy/44, d=frac(g)-.5;
 float t=frac(C.w*2.4+frac(sin(dot(floor(g),float2(19.7,58.5)))*389.2));
 float r=length(d)-.45*t;
-return normalize(float3(d*exp(-abs(r)*23)*sin(r*64)*saturate(C.x*.19)*(1-t),1));
+return normalize(float3(d*exp(-abs(r)*23)*sin(r*64)*saturate(C.x*.19)*(1-t)*OpenSky,1));
 )"),370,CMOT_Float3));
     return G.Finish();
 }
