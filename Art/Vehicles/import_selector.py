@@ -5,7 +5,7 @@ from pathlib import Path
 root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())) / 'Art' / 'Vehicles'
 for name in ('Kei', 'Train', 'Ferry', 'Jet'):
     task = u.AssetImportTask()
-    task.filename = str(root / 'Preview' / (name + '.png'))
+    task.filename = str(root / 'Selector' / (name + '.png'))
     task.destination_path = '/Game/Vehicles/Selector'
     task.destination_name = 'T_' + name
     task.automated = True

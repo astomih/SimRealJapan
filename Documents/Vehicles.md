@@ -112,4 +112,9 @@ Blender 4.5 LTS の各ファイルを開き、タイムラインを再生する�
 
 [FBX](../Art/Vehicles/FBX) は静止形状です。[motion.py](../Art/Vehicles/motion.py) が一体型、固定部分、原点に戻した回転部品、軸設定の JSON を出力します。UE のプロジェクトモジュールをビルド後、[import_ue.py](../Art/Vehicles/import_ue.py) を UE5.5 の PythonScriptPlugin で実行すると、全4種のメッシュ、マテリアル、Blueprint の部品設定を更新します。既存設定も上書きされます。
 
-[lineup.py](../Art/Vehicles/lineup.py) は外観一覧を描画し、[motion_preview.py](../Art/Vehicles/motion_preview.py) は動画用の連番画像を出力します。選択画面の画像は UE5.5 の PythonScriptPlugin で [import_selector.py](../Art/Vehicles/import_selector.py) を実行すると各車種の PNG から更新できます。スタジオ照明には Blender 同梱の `city.exr`（[Portland Landing Pad](https://polyhaven.com/a/portland_landing_pad)、Greg Zaal / Poly Haven、CC0）を使用しています。
+[lineup.py](../Art/Vehicles/lineup.py) は外観一覧を描画し、[motion_preview.py](../Art/Vehicles/motion_preview.py) は動画用の連番画像を出力します。スタジオ照明には Blender 同梱の `city.exr`（[Portland Landing Pad](https://polyhaven.com/a/portland_landing_pad)、Greg Zaal / Poly Haven、CC0）を使用しています。
+
+### 乗り物選択画面の画像を更新する
+
+1. Blender で [render_selector.py](../Art/Vehicles/render_selector.py) を実行します。4車種の `.blend` を順に開き、黒い床で撮影した PNG を [Art/Vehicles/Selector](../Art/Vehicles/Selector/) に出力します。元のシーンは上書きしません。
+2. UE 5.5 の PythonScriptPlugin で [import_selector.py](../Art/Vehicles/import_selector.py) を実行し、[選択画面用のテクスチャ](../Content/Vehicles/Selector/) を更新します。画面の配色とレイアウトは [RideHUD.cpp](../Source/SimRealJapan/RideHUD.cpp) で設定しています。
