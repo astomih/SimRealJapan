@@ -1,5 +1,7 @@
 # 水面の出典と構成
 
+初期の海面サンプル `OceanSample.zip` は、Unreal Engine コミュニティの [Community Tutorial: Ocean Simulation（投稿 #100）](https://forums.unrealengine.com/t/community-tutorial-ocean-simulation/845453/100) で紹介されたものです。
+
 ## CustomWater
 
 海面の描画には Bjørn Troldahl 氏の [Unreal-iFFT-Ocean-Simulation に含まれる CustomWater](https://github.com/BjoernTroldahl/Unreal-iFFT-Ocean-Simulation/tree/1bc517a55ecb66aff9803ff64ec5ace406fe249f/Plugins/CustomWater) を UE 5.5 に移植して使用しています。[プラグイン本体](../../Plugins/CustomWater/) に [MIT ライセンス](../../Plugins/CustomWater/LICENSE) を同梱しています。
@@ -8,8 +10,4 @@
 
 東京湾の形状に使用した地図データは [Tokyo/SOURCES.md](Tokyo/SOURCES.md) に記載しています。
 
-## 移植後の波スペクトル
-
-元の Phillips スペクトルを JONSWAP に変更しました。Niagara の `FX_OceanWater_PopulateSpectrum` と CPU の `FOceanFFTCalculator` は [OceanJonswap.ush](../../Shaders/OceanJonswap.ush) の同じ関数を使います。
-
-ピーク角周波数は 2π/Tp です。低周波側と高周波側の幅には 0.07 と 0.09 を使います。4つの FFT の波数帯を分け、合計分散が (Hs/4)² になるように正規化します。操作方法は [波浪データの入力](WaveInput.md) を参照してください。
+波の設定方法と移植後のスペクトルについては [波浪データの入力](../../Documents/WaveInput.md) を参照してください。

@@ -32,8 +32,12 @@ Calm,0.0,6.0,3.3,90
 
 `Get Data Table Row` の取得成功時に行を `Set Sea State` に渡します。設定変更時に Niagara を再初期化するため、毎フレームの連続補間には向きません。
 
-Play 中は [Cesium 原点の気象と波浪](../Maps/LiveWeather.md) が既定で有効です。手入力や Data Table の値を維持する場合は `Config/DefaultGame.ini` の `bSyncWaves=False` で波の自動更新を切ってください。Gamma は自動更新中も手動の設定を維持します。
+Play 中は [Cesium 原点の気象と波浪](LiveWeather.md) が既定で有効です。手入力や Data Table の値を維持する場合は `Config/DefaultGame.ini` の `bSyncWaves=False` で波の自動更新を切ってください。Gamma は自動更新中も手動の設定を維持します。
 
-## 実装上の注意
+## JONSWAP の実装
 
-CPU と GPU は [OceanJonswap.ush](../../Shaders/OceanJonswap.ush) を共有します。Niagara の既存の `User.Amplitude` は、正規化スケール、ピーク角周波数、Gamma、波の来る方角（ラジアン）の順に値を渡すために使用します。手動設定はゾーンで行ってください。Hs は4つの変位グリッド上の統計値で、個々の波の高さや描画後の頂点の高さとは異なります。
+CustomWater の移植時に Phillips スペクトルを JONSWAP に変更しました。Niagara の `FX_OceanWater_PopulateSpectrum` と CPU の `FOceanFFTCalculator` は [OceanJonswap.ush](../Shaders/OceanJonswap.ush) の同じ関数を使います。
+
+ピーク角周波数は 2π/Tp です。低周波側と高周波側の幅には 0.07 と 0.09 を使います。4つの FFT の波数帯を分け、合計分散が (Hs/4)² になるように正規化します。
+
+Niagara の既存の `User.Amplitude` は、正規化スケール、ピーク角周波数、Gamma、波の来る方角（ラジアン）の順に値を渡すために使用します。手動設定はゾーンで行ってください。Hs は4つの変位グリッド上の統計値で、個々の波の高さや描画後の頂点の高さとは異なります。

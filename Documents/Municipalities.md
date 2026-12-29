@@ -2,7 +2,7 @@
 
 `TokyoStation` の Play 中に **M** または Xbox コントローラーの **View**（左側の小さいボタン）で地域を開きます。最初に都道府県、次に市区町村を選び、決定するとその役所付近を自由視点で見下ろします。
 
-[選択画面](../../Art/Locations/Menu.png) ・ [大阪市北区の建物と航空写真](../../Art/Locations/Osaka.png) ・ [軽井沢町の地形と航空写真](../../Art/Locations/Karuizawa.png)
+[選択画面](../Art/Locations/Menu.png) ・ [大阪市北区の建物と航空写真](../Art/Locations/Osaka.png) ・ [軽井沢町の地形と航空写真](../Art/Locations/Karuizawa.png)
 
 | 操作 | コントローラー | キーボード |
 |---|---|---|
@@ -17,11 +17,11 @@
 
 地域移動は実行中のワールドに適用します。地名と緯度経度はオフラインで引けますが、地形・航空写真・建物のストリーミングにはネット接続が必要です。建物は収録範囲や時期によって一部だけ表示される場合があります。画面の LOD はリクエストする建物データの区分です。
 
-地域を移動すると自由視点に戻り、東京専用の陸地・海底・海面を隠します。移動先で **Y / Tab** から乗り物を選んで **A / Enter** を押すと、[開始地点と進行方向を指定](../Vehicles/Models.md#開始地点を選ぶ)できます。フェリーの操縦中は船の周囲に CustomWater の水面を表示します。マップファイルの保存内容は変わりません。
+地域を移動すると自由視点に戻り、東京専用の陸地・海底・海面を隠します。移動先で **Y / Tab** から乗り物を選んで **A / Enter** を押すと、[開始地点と進行方向を指定](Vehicles.md#開始地点を選ぶ)できます。フェリーの操縦中は船の周囲に CustomWater の水面を表示します。マップファイルの保存内容は変わりません。
 
 ## 起動時の設定と直接指定
 
-プロジェクトの [DefaultGame.ini](../../Config/DefaultGame.ini) で両方を空欄にすると従来どおり東京駅から始まります。次の例は大阪市北区から起動します。
+プロジェクトの [DefaultGame.ini](../Config/DefaultGame.ini) で両方を空欄にすると従来どおり東京駅から始まります。次の例は大阪市北区から起動します。
 
 ```ini
 [/Script/SimRealJapan.JapanNavigator]
@@ -35,9 +35,9 @@ StartupMunicipality=大阪市北区
 
 ## 連動と出典
 
-[JapanNavigator](../../Source/SimRealJapan/JapanNavigator.cpp) は CesiumGeoreference の原点を経度・緯度・楕円体高の順に設定します。仮の高さ 36 m から開始し、地形の高さを取得できた時点で補正します。移動後は [天気と波浪](LiveWeather.md) も新しい座標を参照します。連続移動時は気象 API の問い合わせ間隔が適用されます。
+[JapanNavigator](../Source/SimRealJapan/JapanNavigator.cpp) は CesiumGeoreference の原点を経度・緯度・楕円体高の順に設定します。仮の高さ 36 m から開始し、地形の高さを取得できた時点で補正します。移動後は [天気と波浪](LiveWeather.md) も新しい座標を参照します。連続移動時は気象 API の問い合わせ間隔が適用されます。
 
-- [Japan.csv](../Locations/Japan.csv) は [Code for FUKUI の localgovjp](https://github.com/code4fukui/localgovjp)（CC0）の代表座標と、国土交通省 [PLATEAU 配信サービスのデータカタログ](https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets) の建築物の収録情報を加工したものです。行政界の中心や現庁舎の正確な位置を保証するものではありません。[浜松市の区再編](https://www.city.hamamatsu.shizuoka.jp/ksh/imf/tkdk.html) を反映し、中央区・浜名区・天竜区には旧中区・浜北区・天竜区の位置を使っています。
+- [Japan.csv](../Content/Locations/Japan.csv) は [Code for FUKUI の localgovjp](https://github.com/code4fukui/localgovjp)（CC0）の代表座標と、国土交通省 [PLATEAU 配信サービスのデータカタログ](https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets) の建築物の収録情報を加工したものです。行政界の中心や現庁舎の正確な位置を保証するものではありません。[浜松市の区再編](https://www.city.hamamatsu.shizuoka.jp/ksh/imf/tkdk.html) を反映し、中央区・浜名区・天竜区には旧中区・浜北区・天竜区の位置を使っています。
 - 建物は国土交通省 [PLATEAU 3D Tiles](https://docs.plateauview.mlit.go.jp/datasets/3d-tiles/) の自治体コード別の複合 tileset を使います。カタログに LOD2 があれば優先し、なければ LOD1 を選びます。政令指定都市の市全体には区をまとめた LOD1 を使い、浜松市の新区に個別データがない場合は市全体を参照します。URL の `latest` はその種類の最新年度を参照します。元の千代田区のレイヤーか `MunicipalityBuildings` タグの付いた URL レイヤーだけを切り替えます。
 - 地形は [PLATEAU Terrain](https://docs.plateauview.mlit.go.jp/datasets/terrain/)（国土交通省・国土地理院）、画像は [地理院タイル「写真」](https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto)（国土地理院）を使用しています。
-- 配信対象の追加や変更を取り込む場合は、プロジェクト直下で `py -3 Tools/Locations/build_catalog.py` を実行して [カタログ生成処理](../../Tools/Locations/build_catalog.py) から CSV を更新し、エディタを再起動します。
+- 配信対象の追加や変更を取り込む場合は、プロジェクト直下で `py -3 Tools/Locations/build_catalog.py` を実行して [カタログ生成処理](../Tools/Locations/build_catalog.py) から CSV を更新し、エディタを再起動します。

@@ -2,7 +2,7 @@
 
 ## 東京駅で試す
 
-1. [TokyoStation](../Maps/TokyoStation.umap) のアウトライナーで **Cesium Clip Prism - Tokyo Station** を選択します。
+1. [TokyoStation](../Content/Maps/TokyoStation.umap) のアウトライナーで **Cesium Clip Prism - Tokyo Station** を選択します。
 2. Details の **Prism → Clip Enabled** をオンにします。サンプルは東京駅を中心とする約320 m四方で、アクター位置から上に5〜20 mの部分を切り抜きます。配布時はオフです。
 3. **Selection** スプラインの頂点を移動・追加・削除して平面形状を編集します。線分を右クリックして頂点を追加できます。点の高さは無視し、隣接する頂点を直線で結びます。自己交差のない凹多角形も使えます。
 4. **Lower Height (m)** と **Upper Height (m)** を指定します。負の値も使用できます。リアルタイム表示のエディタでは、選択中のアクターに上下の枠を表示します。
@@ -26,9 +26,9 @@
 
 | プロパティ | マテリアル |
 |---|---|
-| Material | [MI_Prism](MI_Prism.uasset) |
-| Translucent Material | [MI_PrismTranslucent](MI_PrismTranslucent.uasset) |
-| Water Material | [MI_PrismWater](MI_PrismWater.uasset) |
+| Material | [MI_Prism](../Content/CesiumClip/MI_Prism.uasset) |
+| Translucent Material | [MI_PrismTranslucent](../Content/CesiumClip/MI_PrismTranslucent.uasset) |
+| Water Material | [MI_PrismWater](../Content/CesiumClip/MI_PrismWater.uasset) |
 
 この柱体を **Cesium Polygon Raster Overlay** の Polygons にも登録すると、別途高さ制限のないマスクやタイル除外がかかります。柱体だけで使ってください。
 
@@ -36,6 +36,6 @@
 
 ## 出典・実装
 
-[Cesium for Unreal 2.28.0](https://github.com/CesiumGS/cesium-unreal/tree/v2.28.0) の `M_CesiumBaseMaterial` と `MI_CesiumThreeOverlaysAndClipping` 系の3種類のインスタンスを複製・改変しました。[Apache License 2.0](Cesium-LICENSE.txt) を同梱しています。
+[Cesium for Unreal 2.28.0](https://github.com/CesiumGS/cesium-unreal/tree/v2.28.0) の `M_CesiumBaseMaterial` と `MI_CesiumThreeOverlaysAndClipping` 系の3種類のインスタンスを複製・改変しました。[Apache License 2.0](../Content/CesiumClip/Cesium-LICENSE.txt) を同梱しています。
 
-[CesiumClipPrism.cpp](../../Source/SimRealJapan/CesiumClipPrism.cpp) がローカルの投影軸・高さ・頂点を [MPC_Prism](MPC_Prism.uasset) に設定します。[M_Prism](M_Prism.uasset) は [CesiumPrism.ush](../../Shaders/CesiumPrism.ush) の判定結果を既存の Opacity と Opacity Mask に乗算します。
+[CesiumClipPrism.cpp](../Source/SimRealJapan/CesiumClipPrism.cpp) がローカルの投影軸・高さ・頂点を [MPC_Prism](../Content/CesiumClip/MPC_Prism.uasset) に設定します。[M_Prism](../Content/CesiumClip/M_Prism.uasset) は [CesiumPrism.ush](../Shaders/CesiumPrism.ush) の判定結果を既存の Opacity と Opacity Mask に乗算します。
