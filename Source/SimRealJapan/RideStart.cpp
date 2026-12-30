@@ -26,6 +26,19 @@ void ARideController::BeginPlacement()
         Cursor.Point = Default.Position;
         Cursor.Yaw = Default.Attitude.Yaw;
     }
+    else if (Navigator->Current.Code == TEXT("13101"))
+    {
+        // 区役所の屋上を避け、選択カーソルを北側の道路または東京湾に置く。
+        if (Type == ERide::Kei || Type == ERide::Train)
+        {
+            Cursor.Point.Y = -54.;
+            Cursor.Yaw = 28.;
+        }
+        else if (Type == ERide::Ferry)
+        {
+            Cursor.Point = FVector(1720.,8900.,0.);
+        }
+    }
     if (Type == ERide::Jet) Cursor.Clearance = 520.;
     if (Type == ERide::Train && Navigator->bExploring) Cursor.Clearance = 8.;
     if (IsDriving() && Ride.Kind==Type && bCustomStart) Cursor = Departure;

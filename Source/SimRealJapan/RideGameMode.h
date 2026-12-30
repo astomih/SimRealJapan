@@ -8,6 +8,8 @@
 #include "RideGameMode.generated.h"
 
 class AWaterActor;
+class UCarChassis;
+enum class ECarView : uint8 { Chase, Driver, Hood, Bumper, Count };
 class ACameraActor;
 class UJapanNavigator;
 
@@ -35,11 +37,13 @@ public:
     TObjectPtr<UJapanNavigator> Navigator;
     UFUNCTION(Exec) void GoToCity(const FString& Prefecture, const FString& Municipality);
     UFUNCTION(Exec) void TokyoStation();
+    UFUNCTION(Exec) void TokyoTestCourse();
     virtual void PostProcessInput(float DeltaTime, bool bGamePaused) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     bool Select(ERide Type);
     void Leave();
     const FRideDynamics& State() const { return Ride; }
+    ECarView CameraView() const { return CarView; }
     bool WeatherOpen() const { return bWeatherOpen; }
     int32 WeatherPage=0, WeatherRow=0;
     bool IsSelecting() const { return bMenu; }
@@ -75,6 +79,9 @@ private:
     TWeakObjectPtr<AWaterActor> Water;
     TWeakObjectPtr<UStaticMeshComponent> Terrain;
     FRideDynamics Ride;
+    UPROPERTY(Transient) TObjectPtr<UCarChassis> Chassis;
+    ECarView CarView = ECarView::Chase;
+    bool RoadAt(const FVector& Point, double& Height) const;
     bool bMenu = false, bStickHeld = false;
     double ListRepeat = 0.;
     int32 ListDirection = 0;

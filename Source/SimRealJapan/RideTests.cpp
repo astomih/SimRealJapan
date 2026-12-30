@@ -48,7 +48,8 @@ bool FRideDynamicsTest::RunTest(const FString& Parameters)
         && FMath::Abs(Body.Attitude.Pitch)<.1 && FMath::Abs(Body.Attitude.Roll)<.2);
     Body.Step(.2,{},[](FVector P){ return -3.2 + .04 * (P.X - 500.); },-1.);
     TestTrue(TEXT("Beam sea changes heel"),FMath::Abs(Body.Attitude.Roll)>.02);
-    for (ERide Kind : {ERide::Kei, ERide::Train, ERide::Ferry, ERide::Jet})
+    // 軽ワゴンの加速・惰行・制動は実際の物理シーンで CarRoad が検証する。
+    for (ERide Kind : {ERide::Train, ERide::Ferry, ERide::Jet})
     {
         Body.Reset(Kind);
         FRideInput Input;
@@ -195,6 +196,7 @@ bool FRideSelectionTest::RunTest(const FString& Parameters)
     if (!TestNotNull(TEXT("Game world"),World)) return false;
     auto* PC = Cast<ARideController>(World->GetFirstPlayerController());
     if (!TestNotNull(TEXT("Ride controller"),PC)) return false;
+    PC->TokyoTestCourse();
     TActorIterator<AWaterActor> Waters(World);
     if (Waters)
     {

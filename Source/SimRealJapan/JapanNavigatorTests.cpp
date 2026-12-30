@@ -40,11 +40,10 @@ class FLocationSteps : public IAutomationLatentCommand
 {
     TWeakObjectPtr<ARideController> Player;
     FAutomationTestBase* Test;
-    int32 Step = 0;
+    int32 Step = -1;
     FKey Held;
     double Next = 0.;
     bool bCapture = FParse::Param(FCommandLine::Get(),TEXT("CapturePlaces"));
-    FVector Initial;
 public:
     FLocationSteps(ARideController* PC,FAutomationTestBase* Owner) : Player(PC),Test(Owner) {}
     bool Update() override
@@ -96,8 +95,14 @@ public:
         auto Wait = [&] { if (bCapture) Next=FPlatformTime::Seconds()+12.; };
         switch (Step++)
         {
+        case -1:
+            Test->TestTrue(TEXT("Startup uses a streamed location"),Nav->bExploring);
+            if (Nav->bExploring) Check(TEXT("Startup"));
+            if (FParse::Param(FCommandLine::Get(),TEXT("CaptureTokyo")))
+                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("PlaceStartup.png"),false,false);
+            break;
         case 0:
-            Initial=Geo->GetOriginLongitudeLatitudeHeight();
+            if (Nav->Current.Code!=TEXT("13101")) Nav->ReturnToTokyo();
             Press(EKeys::Gamepad_Special_Left);
             break;
         case 1:
@@ -133,12 +138,8 @@ public:
         case 9: Press(EKeys::M); break;
         case 10: Press(EKeys::Home); break;
         default:
-            Test->TestFalse(TEXT("Returned home"),Nav->bExploring);
-            Test->TestTrue(TEXT("Original georeference"),Initial.Equals(Geo->GetOriginLongitudeLatitudeHeight(),1.e-5));
-            for (TActorIterator<ACesium3DTileset> It(World); It; ++It)
-                Test->TestTrue(TEXT("Home building source"),!It->IsHidden() && (Nav->UsesIonBuildings()
-                    ? It->GetTilesetSource()==ETilesetSource::FromCesiumIon
-                    : It->GetTilesetSource()==ETilesetSource::FromUrl && It->GetUrl().Contains(TEXT("13101_chiyoda-ku"))));
+            Test->TestTrue(TEXT("Home returns to Chiyoda"),Nav->bExploring && Nav->Current.Code==TEXT("13101"));
+            Check(TEXT("Chiyoda"));
             return true;
         }
         return false;

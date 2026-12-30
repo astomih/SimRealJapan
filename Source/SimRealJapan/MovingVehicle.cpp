@@ -73,6 +73,17 @@ void AMovingVehicle::ResetTravel()
     PreviousForward = GetActorForwardVector();
 }
 
+void AMovingVehicle::SetSuspension(const double (&TravelCm)[4])
+{
+    for (int32 I=0; I<MovingParts.Num() && I<Rotors.Num(); ++I)
+    {
+        const FVector& Pivot = Rotors[I].PivotCm;
+        const int32 Wheel = (Pivot.X > 0. ? 0 : 2) + (Pivot.Y > 0. ? 1 : 0);
+        if (IsValid(MovingParts[I]))
+            MovingParts[I]->SetRelativeLocation(Pivot + FVector(0.,0.,TravelCm[Wheel]));
+    }
+}
+
 void AMovingVehicle::AdvanceRotors(double ForwardMetres, double ElapsedSeconds)
 {
     if (MovingParts.Num() != Rotors.Num()) return;

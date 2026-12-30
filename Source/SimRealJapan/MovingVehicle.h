@@ -72,6 +72,7 @@ public:
     /** Reset distance tracking after a teleport or route change. */
     UFUNCTION(BlueprintCallable, Category="Motion")
     void ResetTravel();
+    void SetSuspension(const double (&TravelCm)[4]);
 
     /** Advance only the moving parts. Can also be used to animate a stationary display. */
     UFUNCTION(BlueprintCallable, Category="Motion")

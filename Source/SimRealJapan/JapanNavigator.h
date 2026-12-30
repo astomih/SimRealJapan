@@ -40,6 +40,7 @@ public:
 
     UFUNCTION(BlueprintCallable, Category="Japan")
     void ReturnToTokyo();
+    void RestoreLocalScene();
 
     UPROPERTY(BlueprintReadOnly, Category="Japan") FJapanPlace Current;
     UPROPERTY(BlueprintReadOnly, Category="Japan") FString Status;

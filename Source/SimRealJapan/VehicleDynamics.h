@@ -29,7 +29,7 @@ struct FRideDynamics
     void Step(double Seconds, const FRideInput& Input,
               TFunctionRef<double(FVector)> WaterSurface, double GroundZ);
 private:
-    void Drive(double Dt, const FRideInput& Input);
+    void DriveTrain(double Dt, const FRideInput& Input);
     void Sail(double Dt, const FRideInput& Input, TFunctionRef<double(FVector)> WaterSurface);
     void Fly(double Dt, const FRideInput& Input, double GroundZ);
 };

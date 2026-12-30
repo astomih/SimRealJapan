@@ -1,5 +1,8 @@
 #include "RideGameMode.h"
 #include "JapanNavigator.h"
+#include "CarChassis.h"
+#include "Cesium3DTileset.h"
+#include "Misc/ScopeExit.h"
 #include "MovingVehicle.h"
 #include "WaterActor.h"
 #include "Camera/CameraActor.h"
@@ -33,6 +36,11 @@ void ARideController::TokyoStation()
     Navigator->ReturnToTokyo();
 }
 
+void ARideController::TokyoTestCourse()
+{
+    Navigator->RestoreLocalScene();
+}
+
 void ARideController::SetFreeInput(bool bFree)
 {
     if (APawn* FreePawn = GetPawn())
@@ -64,6 +72,7 @@ void ARideController::Leave()
     if (IsValid(Vehicle)) Vehicle->Destroy();
     if (IsValid(ChaseCamera)) ChaseCamera->Destroy();
     if (IsValid(Track)) Track->Destroy();
+    Chassis = nullptr;
     Vehicle = nullptr;
     ChaseCamera = nullptr;
     Track = nullptr;
@@ -122,6 +131,13 @@ bool ARideController::StartRide(ERide Type, const FRideStart* Start)
     if (Start) Departure = *Start;
     if (LocalWater) PlaceWater(LocalWater);
     Vehicle = NewVehicle;
+    CarView = ECarView::Chase;
+    Chassis = nullptr;
+    if (Type == ERide::Kei)
+    {
+        Chassis = NewObject<UCarChassis>(Vehicle,NAME_None,RF_Transient);
+        Chassis->RegisterComponent();
+    }
     ChaseCamera->GetCameraComponent()->bConstrainAspectRatio = false;
     ChaseCamera->GetCameraComponent()->FieldOfView = 70.f;
     Selection = static_cast<int32>(Type);
@@ -163,6 +179,11 @@ void ARideController::ResetRide()
         Ride.Position = Departure.Point;
         Ride.Attitude.Yaw = Departure.Yaw;
     }
+    if (Chassis)
+    {
+        Chassis->ResetCar(Ride,[this](const FVector& P, double& Z) { return RoadAt(P,Z); });
+        Vehicle->SetSuspension(Chassis->TravelCm);
+    }
     Orbit = 0;
     Elevation = 0;
     Vehicle->SetActorLocationAndRotation(Ride.Position * 100.,Ride.Attitude);
@@ -182,42 +203,69 @@ bool ARideController::OnLand(FVector Position) const
     return Terrain->LineTraceComponent(Hit,P+Up,P-Up,FCollisionQueryParams(SCENE_QUERY_STAT(RideLand),true));
 }
 
+bool ARideController::RoadAt(const FVector& Point, double& Height) const
+{
+    if (Navigator->bExploring)
+    {
+        if (!Navigator->GroundAt(Point,Height)) return false;
+        Height += .04;
+        return true;
+    }
+    // 東京のコースは地表より 4 cm 高い。衝突判定付きの坂道はその上面を使う。
+    FHitResult Hit;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(CarRoad),true,Vehicle);
+    if (Water.IsValid()) Params.AddIgnoredActor(Water.Get());
+    const FVector Top = Point*100. + FVector(0.,0.,125.);
+    if (GetWorld()->LineTraceSingleByChannel(Hit,Top,Top-FVector(0.,0.,525.),ECC_Visibility,Params)
+        && !Cast<ACesium3DTileset>(Hit.GetActor()) && Hit.ImpactNormal.Z > .5)
+    {
+        Height = Hit.ImpactPoint.Z*.01 + (Hit.GetComponent()==Terrain.Get() ? .04 : 0.);
+        return true;
+    }
+    if (!Terrain.IsValid() || !Terrain->LineTraceComponent(Hit,Top,Top-FVector(0.,0.,525.),Params)) return false;
+    Height = Hit.ImpactPoint.Z*.01 + .04;
+    return true;
+}
+
 void ARideController::Simulate(float Dt, const FRideInput& Input)
 {
-    if (!Water.IsValid())
+    if (Chassis)
     {
-        TActorIterator<AWaterActor> It(GetWorld());
-        if (It) Water = *It;
+        Chassis->Drive(Ride,Input,Dt,[this](const FVector& P, double& Z) { return RoadAt(P,Z); });
+        Vehicle->SetSuspension(Chassis->TravelCm);
     }
-    auto Surface = [this](FVector P) { return Water.IsValid() ? Water->SurfaceZAt(P * 100.) * .01 : -3.2; };
-    const FVector Before = Ride.Position;
-    const bool bFerry = Ride.Kind == ERide::Ferry;
-    double Ground = -1.;
-    if (Ride.Kind==ERide::Jet)
+    else
     {
-        if (Navigator->bExploring) Navigator->GroundAt(Before,Ground);
-        else if (!OnLand(Before)) Ground = Surface(Before);
-    }
-    Ride.Step(Dt,Input,Surface,Ground);
-    if (Navigator->bExploring && Ride.Kind == ERide::Kei)
-    {
-        if (Navigator->GroundAt(Ride.Position,Ground)) Ride.Position.Z = Ground + .04;
-        else { Ride.Position = Before; Ride.Speed = Ride.Slip = 0.; }
-    }
-    if (bFerry && OriginalWater && Water.IsValid())
-    {
-        if (auto* MID = Water->GetWaterMaterialInstance())
-            MID->SetVectorParameterValue(TEXT("LocalWaterCenter"),FLinearColor(Ride.Position.X*100.,Ride.Position.Y*100.,Ride.Position.Z*100.));
-    }
-    if (Terrain.IsValid() && (bFerry || Ride.Kind == ERide::Kei))
-    {
-        const FVector Leading = Ride.Position + FRotator(0,Ride.Attitude.Yaw,0).Vector()
-            * (Ride.bReverse ? -1. : 1.) * (bFerry ? 24. : 1.6);
-        if (OnLand(Leading) == bFerry)
+        if (!Water.IsValid())
         {
-            Ride.Position.X = Before.X;
-            Ride.Position.Y = Before.Y;
-            Ride.Speed = Ride.Slip = 0.;
+            TActorIterator<AWaterActor> It(GetWorld());
+            if (It) Water = *It;
+        }
+        auto Surface = [this](FVector P) { return Water.IsValid() ? Water->SurfaceZAt(P * 100.) * .01 : -3.2; };
+        const FVector Before = Ride.Position;
+        const bool bFerry = Ride.Kind == ERide::Ferry;
+        double Ground = -1.;
+        if (Ride.Kind==ERide::Jet)
+        {
+            if (Navigator->bExploring) Navigator->GroundAt(Before,Ground);
+            else if (!OnLand(Before)) Ground = Surface(Before);
+        }
+        Ride.Step(Dt,Input,Surface,Ground);
+        if (bFerry && OriginalWater && Water.IsValid())
+        {
+            if (auto* MID = Water->GetWaterMaterialInstance())
+                MID->SetVectorParameterValue(TEXT("LocalWaterCenter"),FLinearColor(Ride.Position.X*100.,Ride.Position.Y*100.,Ride.Position.Z*100.));
+        }
+        if (Terrain.IsValid() && bFerry)
+        {
+            const FVector Leading = Ride.Position + FRotator(0,Ride.Attitude.Yaw,0).Vector()
+                * (Ride.bReverse ? -1. : 1.) * 24.;
+            if (OnLand(Leading))
+            {
+                Ride.Position.X = Before.X;
+                Ride.Position.Y = Before.Y;
+                Ride.Speed = Ride.Slip = 0.;
+            }
         }
     }
     Vehicle->FrontSteerDegrees = Ride.Steering;
@@ -231,11 +279,30 @@ void ARideController::Simulate(float Dt, const FRideInput& Input)
 
 void ARideController::Follow()
 {
+    if (CarView != ECarView::Chase)
+    {
+        struct FMount { FVector Position; double Pitch; float Fov; };
+        static const FMount Mounts[] = {
+            {{.205,.34,1.36},-7.,97.f},
+            {{1.31,0.,1.073},-7.,84.f},
+            {{1.81,0.,.46},-1.,92.f}
+        };
+        const FMount& Mount = Mounts[static_cast<int32>(CarView)-1];
+        const FQuat Body = Ride.Attitude.Quaternion();
+        const FQuat Look = FRotator(Mount.Pitch-Elevation,Orbit,0.).Quaternion();
+        ChaseCamera->GetCameraComponent()->SetFieldOfView(Mount.Fov);
+        ChaseCamera->SetActorLocationAndRotation((Ride.Position + Body.RotateVector(Mount.Position))*100.,Body*Look);
+        return;
+    }
+    ChaseCamera->GetCameraComponent()->SetFieldOfView(70.f);
     struct FView { double Distance,Height,Pitch; };
     static constexpr FView Views[] = {{7.,1.1,15.},{29.,2.4,16.},{84.,6.,19.},{65.,4.,13.}};
     const FView View = Views[static_cast<int32>(Ride.Kind)];
     const FVector Aim = Ride.Position + FVector(0,0,View.Height);
-    const FRotator Look(-FMath::Clamp(View.Pitch + Elevation,2.,75.), Ride.Attitude.Yaw + Orbit,0.);
+    const double Yaw = Ride.Attitude.Yaw + Orbit;
+    const double Slope = Chassis ? FMath::RadiansToDegrees(FMath::Asin(
+        Ride.Attitude.Quaternion().UnrotateVector(FRotator(0.,Yaw,0.).Vector()).Z)) : 0.;
+    const FRotator Look(-FMath::Clamp(View.Pitch + Elevation + Slope,-30.,75.),Yaw,0.);
     ChaseCamera->SetActorLocationAndRotation((Aim - View.Distance * Look.Vector()) * 100., Look);
 }
 
@@ -243,6 +310,11 @@ void ARideController::PostProcessInput(float DeltaTime, bool bGamePaused)
 {
     Super::PostProcessInput(DeltaTime,bGamePaused);
     if (!IsLocalController() || bGamePaused || !GetWorld()->HasBegunPlay()) return;
+    bool bSimulated = false;
+    ON_SCOPE_EXIT
+    {
+        if (!bSimulated && IsValid(Chassis)) Chassis->Suspend();
+    };
     auto Press = [&](FKey Pad,FKey Key) { return WasInputKeyJustPressed(Pad) || WasInputKeyJustPressed(Key); };
     auto Held = [&](FKey Key) { return IsInputKeyDown(Key) ? 1. : 0.; };
     auto Axis = [&](FKey Pad) {
@@ -268,7 +340,7 @@ void ARideController::PostProcessInput(float DeltaTime, bool bGamePaused)
             if (!IsDriving()) SetFreeInput(true);
             return;
         }
-        if (Press(EKeys::Gamepad_FaceButton_Left,EKeys::Home) && Navigator->bExploring)
+        if (Press(EKeys::Gamepad_FaceButton_Left,EKeys::Home))
         {
             TokyoStation();
             return;
@@ -329,6 +401,12 @@ void ARideController::PostProcessInput(float DeltaTime, bool bGamePaused)
         ResetRide();
         return;
     }
+    if (Chassis && Press(EKeys::Gamepad_RightShoulder,EKeys::C))
+    {
+        CarView = static_cast<ECarView>((static_cast<int32>(CarView)+1) % static_cast<int32>(ECarView::Count));
+        Orbit = Elevation = 0.;
+        PlayerCameraManager->SetGameCameraCutThisFrame();
+    }
     if (bConfirm && Ride.Kind != ERide::Jet && FMath::Abs(Ride.Speed) < .25)
     {
         Ride.Speed = 0;
@@ -345,4 +423,5 @@ void ARideController::PostProcessInput(float DeltaTime, bool bGamePaused)
     Input.Rudder = FMath::Clamp(Held(EKeys::Gamepad_RightShoulder) - Held(EKeys::Gamepad_LeftShoulder)
         + Held(EKeys::E) - Held(EKeys::Q),-1.,1.);
     Simulate(DeltaTime,Input);
+    bSimulated = true;
 }

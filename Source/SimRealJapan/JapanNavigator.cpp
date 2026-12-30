@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -58,8 +59,7 @@ void UJapanNavigator::BeginPlay()
     Super::BeginPlay();
     OnCesium3DTilesetLoadFailure.AddUObject(this,&UJapanNavigator::OnFailure);
     InitializeIon();
-    if (!StartupMunicipality.IsEmpty() || FParse::Value(FCommandLine::Get(),TEXT("Municipality="),StartupMunicipality))
-        GetWorld()->GetTimerManager().SetTimerForNextTick(this,&UJapanNavigator::Startup);
+    GetWorld()->GetTimerManager().SetTimerForNextTick(this,&UJapanNavigator::Startup);
 }
 
 void UJapanNavigator::InitializeIon()
@@ -96,8 +96,12 @@ void UJapanNavigator::Startup()
         for (const auto& Place : Places()) if (Place.Code == Code) { Navigate(Place); return; }
         UE_LOG(LogMunicipality,Warning,TEXT("Unknown municipality code %s"),*Code);
     }
-    else if (!GoToMunicipality(StartupPrefecture,StartupMunicipality))
+    else if (!StartupMunicipality.IsEmpty())
+    {
+        if (GoToMunicipality(StartupPrefecture,StartupMunicipality)) return;
         UE_LOG(LogMunicipality,Warning,TEXT("Startup location: %s"),*Error);
+    }
+    if (UGameplayStatics::GetCurrentLevelName(this) == TEXT("TokyoStation")) ReturnToTokyo();
 }
 
 void UJapanNavigator::EndPlay(const EEndPlayReason::Type Reason)
@@ -351,6 +355,12 @@ bool UJapanNavigator::Navigate(const FJapanPlace& Place)
 }
 
 void UJapanNavigator::ReturnToTokyo()
+{
+    if (!GoToMunicipality(TEXT("東京都"),TEXT("千代田区")))
+        UE_LOG(LogMunicipality,Warning,TEXT("Tokyo location: %s"),*Error);
+}
+
+void UJapanNavigator::RestoreLocalScene()
 {
     bOpen = false;
     if (auto* PC = Cast<ARideController>(GetOwner()))

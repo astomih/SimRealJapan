@@ -194,7 +194,7 @@ void ARideHUD::DrawHUD()
         Hint(128,608,96,TEXT("A / Enter"),Nav.bCities ? TEXT("移動") : TEXT("市区町村へ"),true);
         Hint(397,608,145,TEXT("B / Backspace"),TEXT("閉じる"));
         if (!Nav.Error.IsEmpty()) Text(660,613,Nav.Error,15,Warning);
-        else if (Nav.bExploring) Hint(892,608,103,TEXT("X / Home"),TEXT("東京駅に戻る"));
+        else Hint(892,608,103,TEXT("X / Home"),TEXT("千代田区に戻る"));
         return;
     }
     if (PC->IsPlacing())
@@ -324,6 +324,12 @@ void ARideHUD::DrawHUD()
         Box(32,141,384,43,Glass);
         Text(51,153,FString::Printf(TEXT("排水体積  %.1f m³      浮力  %.2f MN"),
             Ride.DisplacedM3, Ride.BuoyancyN / 1.e6),17,White);
+    }
+    if (Ride.Kind == ERide::Kei)
+    {
+        static const TCHAR* Views[] = {TEXT("追従"),TEXT("運転席"),TEXT("ボンネット"),TEXT("バンパー")};
+        Box(421,32,197,57,Glass);
+        Hint(434,46,65,TEXT("R1 / C"),Views[static_cast<int32>(PC->CameraView())]);
     }
     Box(623,32,204,57,Glass);
     Hint(637,46,75,TEXT("L3 / F6"),TEXT("環境設定"));

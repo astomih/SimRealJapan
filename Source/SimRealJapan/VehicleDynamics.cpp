@@ -79,49 +79,36 @@ void FRideDynamics::Step(double Seconds, const FRideInput& Input,
         {
             case ERide::Ferry: Sail(Dt,Input,WaterSurface); break;
             case ERide::Jet: Fly(Dt,Input,GroundZ); break;
-            default: Drive(Dt,Input); break;
+            case ERide::Train: DriveTrain(Dt,Input); break;
+            default: return; // 軽ワゴンは UCarChassis と Chaos が更新する。
         }
         Attitude.Yaw = FRotator::NormalizeAxis(Attitude.Yaw);
     }
 }
 
-void FRideDynamics::Drive(double Dt, const FRideInput& Input)
+void FRideDynamics::DriveTrain(double Dt, const FRideInput& Input)
 {
-    const bool bRail = Kind == ERide::Train;
     const double Old = Speed;
-    const double Limit = bReverse ? 8. : (bRail ? 27. : 38.);
-    const double Motor = (bRail ? 1.14 : 4.8) * Input.Thrust * (bReverse ? -1 : 1);
-    const double Resistance = bRail ? .032 + .0006 * Speed * Speed : .22 + .0029 * Speed * Speed;
-    Speed += Motor * Dt;
+    const double Limit = bReverse ? 8. : 27.;
+    const double Resistance = .032 + .0006 * Speed * Speed;
+    Speed += 1.14 * Input.Thrust * (bReverse ? -1 : 1) * Dt;
     Speed = FMath::Sign(Speed) * FMath::Clamp(FMath::Abs(Speed) -
-        (Resistance + Input.Brake * (bRail ? 1.55 : 9.)) * Dt, 0., Limit);
+        (Resistance + Input.Brake * 1.55) * Dt, 0., Limit);
     const double Accel = (Speed - Old) / FMath::Max(Dt,1.e-8);
-    if (bRail)
-    {
-        TrackDistance = FMath::Fmod(TrackDistance + Speed * Dt, Length(RailRadius));
-        double Heading;
-        const FVector Middle = Course(TrackDistance,RailRadius,Heading);
-        // Orient the car along the chord between its bogies, including curve entry.
-        const FVector Front = Course(TrackDistance + 6.94,RailRadius,Heading);
-        const FVector Rear = Course(TrackDistance - 6.94,RailRadius,Heading);
-        Position = (Front + Rear) * .5;
-        Position.Z = Middle.Z + .32;
-        Position = RailFrame.TransformPosition(Position);
-        const double Yaw = RailFrame.TransformVector(Front - Rear).Rotation().Yaw;
-        YawRate = FMath::FindDeltaAngleDegrees(Attitude.Yaw,Yaw) / FMath::Max(Dt,1.e-8);
-        Attitude.Yaw = Yaw;
-    }
-    else
-    {
-        Steering += (Input.Steer * 33. / (1. + .015 * Speed * Speed) - Steering) * Damping(8.,Dt);
-        const double Desired = Speed * FMath::Tan(FMath::DegreesToRadians(Steering)) / 2.226;
-        const double LimitRate = 8.5 / FMath::Max(1.,FMath::Abs(Speed));
-        YawRate += (FMath::RadiansToDegrees(FMath::Clamp(Desired,-LimitRate,LimitRate)) - YawRate) * Damping(9.,Dt);
-        Attitude.Yaw += YawRate * Dt;
-        MovePlanar(*this,Dt,10.);
-    }
-    Settle(Attitude.Pitch,PitchRate,Accel * (bRail ? .11 : .23),bRail ? 5. : 10.,Dt);
-    Settle(Attitude.Roll,RollRate,-Speed * FMath::DegreesToRadians(YawRate) * (bRail ? .21 : .48),bRail ? 4. : 8.,Dt);
+    TrackDistance = FMath::Fmod(TrackDistance + Speed * Dt, Length(RailRadius));
+    double Heading;
+    const FVector Middle = Course(TrackDistance,RailRadius,Heading);
+    // Orient the car along the chord between its bogies, including curve entry.
+    const FVector Front = Course(TrackDistance + 6.94,RailRadius,Heading);
+    const FVector Rear = Course(TrackDistance - 6.94,RailRadius,Heading);
+    Position = (Front + Rear) * .5;
+    Position.Z = Middle.Z + .32;
+    Position = RailFrame.TransformPosition(Position);
+    const double Yaw = RailFrame.TransformVector(Front - Rear).Rotation().Yaw;
+    YawRate = FMath::FindDeltaAngleDegrees(Attitude.Yaw,Yaw) / FMath::Max(Dt,1.e-8);
+    Attitude.Yaw = Yaw;
+    Settle(Attitude.Pitch,PitchRate,Accel * .11,5.,Dt);
+    Settle(Attitude.Roll,RollRate,-Speed * FMath::DegreesToRadians(YawRate) * .21,4.,Dt);
 }
 
 void FRideDynamics::Sail(double Dt, const FRideInput& Input, TFunctionRef<double(FVector)> Water)
