@@ -15,12 +15,19 @@ void ARideController::CreateTrack()
         Track->SetActorLocationAndRotation(Ride.RailFrame.GetLocation()*100.,Ride.RailFrame.GetRotation());
     UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     auto Strip = [&](double Radius,double Offset,double Spacing,double Length,double Width,
-                     double Z,double Height,const TCHAR* Material)
+                     double Z,double Height,const TCHAR* Material,bool bRoadSurface=false)
     {
         auto* Mesh = NewObject<UInstancedStaticMeshComponent>(Track);
         Mesh->SetupAttachment(Root);
         Mesh->SetStaticMesh(Cube);
-        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        // 地面のないマップでは試走路自体を四輪の接地判定に使う。
+        if (bRoadSurface && Ride.Kind==ERide::Kei && !Terrain.IsValid())
+        {
+            Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Mesh->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+        }
+        else Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->SetCastShadow(false);
         const FString Path = FString::Printf(TEXT("/Game/Vehicles/Materials/MI_%s.MI_%s"),Material,Material);
@@ -43,7 +50,7 @@ void ARideController::CreateTrack()
     constexpr double Road = FRideDynamics::RoadRadius, Rail = FRideDynamics::RailRadius;
     if (!bCustomStart)
     {
-        Strip(Road,0,3.,3.2,10.,.02,.04,TEXT("Tread"));
+        Strip(Road,0,3.,3.2,10.,.02,.04,TEXT("Tread"),true);
         Strip(Road,1.9,7.,3.,.11,.043,.005,TEXT("Cream"));
     }
     Strip(Rail,0,2.,2.09,3.5,.04,.08,TEXT("Graphite"));

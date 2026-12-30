@@ -1,6 +1,7 @@
 #include "JapanNavigator.h"
 
 #include "Cesium3DTileset.h"
+#include <Cesium3DTilesSelection/Tileset.h>
 #include "CesiumGeoreference.h"
 #include "CesiumIonServer.h"
 #include "JapanPhotoOverlay.h"
@@ -8,6 +9,8 @@
 #include "Engine/StaticMesh.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
+#include "DynamicRHI.h"
+#include "RHIStats.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "Misc/FileHelper.h"
@@ -21,6 +24,20 @@ DEFINE_LOG_CATEGORY_STATIC(LogMunicipality,Log,All);
 namespace
 {
 constexpr auto PlateauTerrain = TEXT("https://tile.plateauview.mlit.go.jp/terrain/layer.json");
+
+int32 AutomaticBuildingCacheMiB()
+{
+    // Cesium のサイズはタイルの推定値。描画用リソースと他のアセットにも余裕を残す。
+    FTextureMemoryStats Memory;
+    RHIGetTextureMemoryStats(Memory);
+    constexpr double BytesPerGiB = 1024.*1024.*1024.;
+    const int32 VideoGiB = FMath::RoundToInt(Memory.DedicatedVideoMemory / BytesPerGiB);
+    const uint32 SystemGiB = FPlatformMemory::GetConstants().TotalPhysicalGB;
+    if (VideoGiB < 8 || SystemGiB < 16) return 256;
+    if (VideoGiB < 12 || SystemGiB < 24) return 2048;
+    if (VideoGiB < 16 || SystemGiB < 32) return 4096;
+    return 6144;
+}
 
 uint32 ResolveAssetID(int64 Value)
 {
@@ -58,6 +75,7 @@ void UJapanNavigator::BeginPlay()
 {
     Super::BeginPlay();
     OnCesium3DTilesetLoadFailure.AddUObject(this,&UJapanNavigator::OnFailure);
+    if (BuildingCacheMiB == 0) BuildingCacheMiB = AutomaticBuildingCacheMiB();
     InitializeIon();
     GetWorld()->GetTimerManager().SetTimerForNextTick(this,&UJapanNavigator::Startup);
 }
@@ -202,6 +220,24 @@ ACesium3DTileset* UJapanNavigator::SpawnLayer(const FString& URL,uint32 AssetID,
     return Layer;
 }
 
+void UJapanNavigator::SetTileBudget(ACesium3DTileset* Layer, int32 Retries)
+{
+    if (TileBudgetMs <= 0. || !IsValid(Layer) || Layer->SuspendUpdate) return;
+    if (auto* Tileset = Layer->GetTileset())
+    {
+        auto& Options = Tileset->getOptions();
+        Options.mainThreadLoadingTimeLimit = TileBudgetMs;
+        Options.tileCacheUnloadTimeLimit = TileBudgetMs;
+    }
+    else if (Retries > 0)
+    {
+        // URL 変更後は Cesium の次の Tick でタイルセットが再生成される。
+        TWeakObjectPtr<ACesium3DTileset> WeakLayer(Layer);
+        GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,
+            [this,WeakLayer,Retries]() { SetTileBudget(WeakLayer.Get(),Retries-1); }));
+    }
+}
+
 void UJapanNavigator::ApplyBuildings()
 {
     const bool Visible = UsesIonBuildings() || !bExploring || ActiveLod != 0;
@@ -216,6 +252,9 @@ void UJapanNavigator::ApplyBuildings()
         bBuildingError = Visible;
         return;
     }
+    if (BuildingCacheMiB > 0) Buildings->MaximumCachedBytes = int64(BuildingCacheMiB) << 20;
+    Buildings->MaximumSimultaneousTileLoads = FMath::Max(1,BuildingLoads);
+    Buildings->PreloadSiblings = bPreloadBuildingSiblings;
     Buildings->SuspendUpdate = !Visible;
     Buildings->SetActorHiddenInGame(!Visible);
     Buildings->SetActorEnableCollision(Visible);
@@ -225,6 +264,7 @@ void UJapanNavigator::ApplyBuildings()
         Buildings->SetTilesetSource(ETilesetSource::FromUrl);
         if (Visible) Buildings->SetUrl(DirectURL);
     }
+    if (Visible) SetTileBudget(Buildings.Get());
 }
 
 void UJapanNavigator::AttachImagery()
@@ -270,6 +310,7 @@ void UJapanNavigator::OnFailure(const FCesium3DTilesetLoadFailureDetails& Detail
         ActiveIonTerrain = 0;
         Landscape->SetTilesetSource(ETilesetSource::FromUrl);
         Landscape->SetUrl(PlateauTerrain);
+        SetTileBudget(Landscape.Get());
         SampleGround();
     }
     else if (Details.Type==ECesium3DTilesetLoadType::CesiumIon) return;
@@ -340,7 +381,11 @@ bool UJapanNavigator::Navigate(const FJapanPlace& Place)
     if (!Landscape.IsValid())
     {
         Landscape = SpawnLayer(PlateauTerrain,ActiveIonTerrain,3.);
-        if (Landscape.IsValid()) AttachImagery();
+        if (Landscape.IsValid())
+        {
+            SetTileBudget(Landscape.Get());
+            AttachImagery();
+        }
     }
     if (Landscape.IsValid()) SampleGround();
     else bTerrainError = true;

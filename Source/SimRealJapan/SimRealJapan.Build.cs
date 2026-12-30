@@ -10,7 +10,7 @@ public class SimRealJapan : ModuleRules
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "CesiumRuntime", "DynamicWeather" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "HTTP", "Json", "JsonUtilities", "CustomWater", "SlateCore", "ProceduralMeshComponent", "RenderCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "HTTP", "Json", "JsonUtilities", "CustomWater", "SlateCore", "ProceduralMeshComponent", "RenderCore", "RHI" });
 		
 		// Windows SDK の min / max マクロと Cesium の numeric_limits の衝突を防ぐ。
 		if (Target.Platform == UnrealTargetPlatform.Win64)

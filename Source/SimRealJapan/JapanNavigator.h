@@ -68,6 +68,10 @@ public:
 private:
     UPROPERTY(Config) FString StartupPrefecture;
     UPROPERTY(Config) FString StartupMunicipality;
+    UPROPERTY(Config) int32 BuildingCacheMiB = 0;
+    UPROPERTY(Config) int32 BuildingLoads = 10;
+    UPROPERTY(Config) bool bPreloadBuildingSiblings = false;
+    UPROPERTY(Config) double TileBudgetMs = 1.5;
     UPROPERTY(Config) bool bUseCesiumIon = false;
     UPROPERTY(Config) FString IonTokenFile;
     UPROPERTY(Config) int64 IonBuildingsAssetID = 0;
@@ -98,6 +102,7 @@ private:
     void FindBuildings();
     ACesium3DTileset* SpawnLayer(const FString& URL, uint32 AssetID, double ErrorPixels);
     void ApplyBuildings();
+    void SetTileBudget(ACesium3DTileset* Layer, int32 Retries = 3);
     void AttachImagery();
     void SampleGround();
     void Startup();
