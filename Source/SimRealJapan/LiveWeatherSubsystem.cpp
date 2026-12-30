@@ -1,6 +1,7 @@
 #include "LiveWeatherSubsystem.h"
 
 #include "CesiumGeoreference.h"
+#include "DynamicWeatherSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "HttpModule.h"
@@ -19,6 +20,14 @@ ULiveWeatherSubsystem::ULiveWeatherSubsystem()
     DropMesh = Sphere.Object;
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Game/Weather/M_Precipitation.M_Precipitation"));
     DropMaterial = Material.Object;
+    for (const TCHAR* Name : {TEXT("Clear"),TEXT("Sunny"),TEXT("PartlyCloudy"),TEXT("Cloudy"),TEXT("Overcast"),
+        TEXT("Drizzle"),TEXT("Rain"),TEXT("HeavyRain"),TEXT("Thunderstorm"),TEXT("Fog"),TEXT("DenseFog"),
+        TEXT("Snow"),TEXT("HeavySnow"),TEXT("Blizzard"),TEXT("Sandstorm")})
+    {
+        const FString Path=FString::Printf(TEXT("/DynamicWeather/Presets/WP_%s.WP_%s"),Name,Name);
+        ConstructorHelpers::FObjectFinder<UWeatherPreset> Preset(*Path);
+        Presets.Add(Preset.Object);
+    }
 }
 
 bool ULiveWeatherSubsystem::DoesSupportWorldType(EWorldType::Type Type) const
@@ -39,6 +48,7 @@ void ULiveWeatherSubsystem::CancelRequests()
         Request->CancelRequest();
     }
     Requests.Reset();
+    PendingWeather=0;
 }
 
 void ULiveWeatherSubsystem::Deinitialize()
@@ -68,39 +78,48 @@ static bool FindOrigin(UWorld* World, FVector2D& Position)
 void ULiveWeatherSubsystem::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
-    if (!bEnabled || !GetWorld()->HasBegunPlay() || GetWorld()->GetNetMode() == NM_DedicatedServer) return;
-    TickPrecipitation(DeltaTime);
-    const double Now = FPlatformTime::Seconds();
-    if (Now < NextPoll) return;
-    NextPoll = Now + 1;
-
+    if (!GetWorld()->HasBegunPlay() || GetWorld()->GetNetMode()==NM_DedicatedServer) return;
+    const bool Initial=!bStarted;
+    if (Initial) StartSettings();
+    if (!SkyActor.IsValid()) TickPrecipitation(DeltaTime);
+    const double Now=FPlatformTime::Seconds();
+    if (Now<NextPoll) return;
+    NextPoll=Now+1;
     FVector2D Position;
-    const bool bFound = FindOrigin(GetWorld(), Position);
-    if (bHaveOrigin && (!bFound || WeatherData::DistanceKm(Origin, Position) >= 1.0))
+    const bool Found=FindOrigin(GetWorld(),Position);
+    const bool Moved=Found!=bHaveOrigin || (Found && WeatherData::DistanceKm(Origin,Position)>=1.);
+    if (Moved)
     {
         CancelRequests();
-        bHaveOrigin = false;
-        if (Weather.bValid)
-        {
-            Weather = {};
-            ApplySky();
-        }
-        if (Waves.bValid && AppliedWater.IsValid()) ApplyWaves(ManualWaves);
-        Waves = {};
+        Weather={};
+        Waves={};
+        bWeatherError=bWaveError=false;
+        bHaveOrigin=Found;
+        if (Found) Origin=Position;
+        NextFetch=FMath::Max(Now,LastFetch+30.);
         AppliedWater.Reset();
     }
-    if (!bFound) return;
-    if (!bHaveOrigin)
+    auto* Active=GetWorld()->GetSubsystem<UDynamicWeatherSubsystem>()->GetWeatherActor();
+    if (Initial || Moved || Active!=SkyActor.Get())
     {
-        Origin = Position;
-        bHaveOrigin = true;
-        NextFetch = FMath::Max(Now, LastFetch + 30.);
+        SkyActor=Active;
+        ConfigureActor(true,true,true);
     }
-    if (Waves.bValid && !AppliedWater.IsValid()) ApplyWaves(Waves);
-    if (Now >= NextFetch && Requests.IsEmpty())
+    if (Active && Settings.bRealClock && Now>=NextClockSync)
     {
-        LastFetch = Now;
-        NextFetch = Now + FMath::Max(300, RefreshSeconds);
+        const FDateTime UTC=FDateTime::UtcNow();
+        if (FMath::Abs((UTC-Active->Time->Clock.DateTimeUTC).GetTotalSeconds())>2.) Active->SetDateTime(UTC);
+        NextClockSync=Now+60.;
+    }
+    if (!AppliedWater.IsValid())
+    {
+        if (Settings.bLiveWaves && Waves.bValid) ApplyWaves(Waves);
+        else SetManualWaves();
+    }
+    if (Found && (Settings.bLiveWeather || Settings.bLiveWaves) && Now>=NextFetch && Requests.IsEmpty())
+    {
+        LastFetch=Now;
+        NextFetch=Now+Settings.RefreshSeconds;
         Fetch();
     }
 }
@@ -134,6 +153,11 @@ void ULiveWeatherSubsystem::Get(const FString& Url, TFunction<void(const FString
 void ULiveWeatherSubsystem::Fetch()
 {
     UE_LOG(LogLiveWeather, Display, TEXT("Cesium origin lat=%.4f lon=%.4f"), Origin.Y, Origin.X);
+    if (!Settings.bLiveWeather)
+    {
+        if (Settings.bLiveWaves) FetchWaves(false);
+        return;
+    }
     Forecast = {};
     Observation = {};
     const bool bJapan = Origin.X >= 120 && Origin.X <= 155 && Origin.Y >= 19 && Origin.Y <= 47;
@@ -147,7 +171,7 @@ void ULiveWeatherSubsystem::Fetch()
             FinishWeather();
         });
     if (bJapan) FetchAmedas();
-    if (bSyncWaves) FetchWaves(false);
+    if (Settings.bLiveWaves) FetchWaves(false);
 }
 
 void ULiveWeatherSubsystem::FetchAmedas()
@@ -184,7 +208,8 @@ void ULiveWeatherSubsystem::FetchAmedas()
 void ULiveWeatherSubsystem::FinishWeather()
 {
     if (--PendingWeather > 0) return;
-    if (!Observation.bValid && !Forecast.bValid)
+    bWeatherError=!Observation.bValid && !Forecast.bValid;
+    if (bWeatherError)
     {
         UE_LOG(LogLiveWeather, Warning, TEXT("No current weather. Keeping previous settings."));
         NextFetch = FMath::Min(NextFetch, FPlatformTime::Seconds() + 120);
@@ -204,7 +229,7 @@ void ULiveWeatherSubsystem::FinishWeather()
         Weather.bIsDay = Hour >= 6 && Hour < 18;
         Weather.CloudPercent = Weather.PrecipitationMmPerHour > 0 ? 100 : 0;
     }
-    ApplySky();
+    UpdateSky(false);
     UE_LOG(LogLiveWeather, Display, TEXT("Weather %s: %.1f C, wind %.1f m/s from %.1f, rain/snow %.1f mm/h, cloud %.0f%%, code %d, day %d"),
         Observation.bValid ? *Weather.AmedasStation : TEXT("Open-Meteo"), Weather.TemperatureC,
         Weather.WindSpeedMS, Weather.WindFromDegrees, Weather.PrecipitationMmPerHour,
@@ -239,6 +264,7 @@ void ULiveWeatherSubsystem::FetchWaves(bool bSearchNearby)
             const FLocalWaves Data = WeatherData::ParseWaves(Body, Origin);
             if (Data.bValid)
             {
+                bWaveError=false;
                 Waves = Data;
                 UE_LOG(LogLiveWeather, Display, TEXT("ECMWF sea cell %.4f, %.4f at %s UTC"),
                     Waves.Latitude, Waves.Longitude, *Waves.ModelUTC.ToString());
@@ -247,6 +273,7 @@ void ULiveWeatherSubsystem::FetchWaves(bool bSearchNearby)
             else if (!bSearchNearby && !Body.IsEmpty()) FetchWaves(true);
             else
             {
+                bWaveError=true;
                 UE_LOG(LogLiveWeather, Warning, TEXT("No valid sea cell within 80 km. Keeping previous waves."));
                 if (Body.IsEmpty()) NextFetch = FMath::Min(NextFetch, FPlatformTime::Seconds() + 120);
             }
@@ -258,16 +285,13 @@ void ULiveWeatherSubsystem::ApplyWaves(const FLocalWaves& State)
     for (TActorIterator<AWaterActor> It(GetWorld()); It; ++It)
     {
         FOceanSeaState Spectrum = It->SeaState;
-        if (AppliedWater.Get() != *It)
-        {
-            ManualWaves.HsMeters = Spectrum.Hs;
-            ManualWaves.TpSeconds = Spectrum.Tp;
-            ManualWaves.FromDegrees = Spectrum.FromDegrees;
-        }
         Spectrum.Hs = State.HsMeters;
         Spectrum.Tp = State.TpSeconds;
         Spectrum.FromDegrees = State.FromDegrees;
-        if (It->SetSeaState(Spectrum)) AppliedWater = *It;
+        if (It->SetSeaState(Spectrum))
+        {
+            AppliedWater=*It;
+        }
         break;
     }
 }

@@ -40,6 +40,8 @@ public:
     bool Select(ERide Type);
     void Leave();
     const FRideDynamics& State() const { return Ride; }
+    bool WeatherOpen() const { return bWeatherOpen; }
+    int32 WeatherPage=0, WeatherRow=0;
     bool IsSelecting() const { return bMenu; }
     bool IsDriving() const { return IsValid(Vehicle); }
     int32 Highlight() const { return Selection; }
@@ -78,6 +80,8 @@ private:
     int32 ListDirection = 0;
     int32 Selection = 0;
     double Orbit = 0, Elevation = 0;
+    bool bWeatherOpen=false;
+    bool HandleWeatherInput(float DeltaTime);
     void ToggleMenu();
     void SetFreeInput(bool bFree);
     void ResetRide();

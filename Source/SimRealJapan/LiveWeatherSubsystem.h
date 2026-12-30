@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "RuntimeWeatherSettings.h"
 #include "LiveWeatherSubsystem.generated.h"
 
 class IHttpRequest;
@@ -59,7 +60,33 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Live Weather") FLocalWeather Weather;
     UPROPERTY(BlueprintReadOnly, Category="Live Weather") FLocalWaves Waves;
 
+    UPROPERTY(BlueprintReadOnly, Category="Live Weather") FRuntimeWeatherSettings Settings;
+    UFUNCTION(BlueprintCallable, Category="Live Weather") bool ApplySettings(const FRuntimeWeatherSettings& Value);
+    UFUNCTION(BlueprintCallable, Category="Live Weather") bool SaveSettings();
+    UFUNCTION(BlueprintCallable, Category="Live Weather") bool LoadSettings();
+    UFUNCTION(BlueprintCallable, Category="Live Weather") bool RefreshNow();
+    UFUNCTION(BlueprintPure, Category="Live Weather") FString SettingsPath() const;
+    UFUNCTION(BlueprintCallable, Category="Live Weather") bool ChoosePreset(int32 Index);
+    FString SyncStatus() const;
+    FString WaveStatus() const;
+    FString FileStatus;
+    bool bDirty=false;
+    static FWeatherState FromReport(const FLocalWeather& Data);
+    static constexpr int32 PresetCount=15;
+    int32 PresetIndex=INDEX_NONE;
+
 private:
+    UPROPERTY() TArray<TObjectPtr<UWeatherPreset>> Presets;
+    TWeakObjectPtr<class ADynamicWeatherActor> SkyActor;
+    bool bStarted=false;
+    bool bWeatherError=false;
+    bool bWaveError=false;
+    double NextClockSync=0;
+    void StartSettings();
+    void ConfigureActor(bool bClock,bool bState,bool bInstant);
+    void UpdateSky(bool bInstant);
+    void SetManualWaves();
+
     UPROPERTY(Config) bool bEnabled = true;
     UPROPERTY(Config) bool bSyncWaves = true;
     UPROPERTY(Config) int32 RefreshSeconds = 600;
@@ -76,7 +103,8 @@ private:
     FLocalWeather Observation;
     int32 PendingWeather = 0;
     TWeakObjectPtr<AWaterActor> AppliedWater;
-    FLocalWaves ManualWaves;
+    void MatchPreset();
+    bool Commit(const FRuntimeWeatherSettings& Value,UWeatherPreset* Preset,bool bReload);
 
     UPROPERTY(Transient) TObjectPtr<class UExponentialHeightFogComponent> Fog;
     UPROPERTY(Transient) TObjectPtr<class UVolumetricCloudComponent> Clouds;

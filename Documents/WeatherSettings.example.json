@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "bLiveWeather": true,
+  "bLiveWaves": true,
+  "bRealClock": true,
+  "refreshSeconds": 600,
+  "blendSeconds": 8,
+  "localDate": 20260621,
+  "localHour": 14,
+  "timeScale": 1,
+  "quality": "High",
+  "upperCoverage": 0,
+  "bLensDrops": true,
+  "bShelter": true,
+  "waveHeightM": 1.5,
+  "peakPeriodS": 6,
+  "waveFromDegrees": 90,
+  "manual": {
+    "cloudType": "Cumulus",
+    "windVelocityMPS": {
+      "x": 5,
+      "y": 1,
+      "z": 0
+    },
+    "cloudCoverage": 0.52,
+    "cloudDensity": 0.8,
+    "cloudBaseHeightM": 1400,
+    "cloudThicknessM": 2400,
+    "cloudErosion": 0.3,
+    "rainRateMMPerHour": 0,
+    "snowRateMMPerHour": 0,
+    "temperatureC": 20,
+    "relativeHumidity": 0.55,
+    "atmosphericPressureHPa": 1013.25,
+    "visibilityM": 40000,
+    "gustStrengthMPS": 2,
+    "turbulence": 0.2,
+    "lightningRatePerMinute": 0,
+    "aerosolDensity": 0.1
+  }
+}

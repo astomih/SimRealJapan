@@ -32,7 +32,7 @@ Calm,0.0,6.0,3.3,90
 
 `Get Data Table Row` の取得成功時に行を `Set Sea State` に渡します。設定変更時に Niagara を再初期化するため、毎フレームの連続補間には向きません。
 
-Play 中は [Cesium 原点の気象と波浪](LiveWeather.md) が既定で有効です。手入力や Data Table の値を維持する場合は `Config/DefaultGame.ini` の `bSyncWaves=False` で波の自動更新を切ってください。Gamma は自動更新中も手動の設定を維持します。
+Play 中は [Cesium 原点の気象と波浪](LiveWeather.md) が既定で有効です。手入力や Data Table の値を維持する場合は F6 の「時刻・波浪」で「現在地の波浪」をオフにし、Hs、Tp、波向を確認して F5 で保存してください。Gamma は自動更新中も手動の設定を維持します。
 
 ## JONSWAP の実装
 

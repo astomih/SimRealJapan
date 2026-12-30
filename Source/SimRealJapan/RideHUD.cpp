@@ -1,5 +1,8 @@
 #include "RideGameMode.h"
 #include "JapanNavigator.h"
+#include "WeatherMenu.h"
+#include "LiveWeatherSubsystem.h"
+#include "DynamicWeatherSubsystem.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -67,6 +70,71 @@ void ARideHUD::DrawHUD()
         Box(L+32,T+28,4,30,Accent);
         Text(L+50,T+22,Title,33,White);
     };
+    if (PC->WeatherOpen())
+    {
+        auto* Live=GetWorld()->GetSubsystem<ULiveWeatherSubsystem>();
+        if (!Live) return;
+        const auto& Settings=Live->Settings;
+        const int Page=PC->WeatherPage;
+        const int Row=PC->WeatherRow;
+        const bool LiveMode=Settings.bLiveWeather;
+        const auto* Weather=GetWorld()->GetSubsystem<UDynamicWeatherSubsystem>()->GetWeatherActor();
+        const FWeatherState State=Weather ? Weather->GetWeatherState() : Settings.Manual;
+        Box(28,28,564,664,Glass);
+        Box(28,28,4,664,Accent);
+        Text(56,47,TEXT("環境設定"),30,White);
+        Text(236,58,TEXT("WEATHER    /    JAPAN"),14,Muted);
+        Text(514,54,LiveMode ? TEXT("LIVE") : TEXT("手動"),19,Accent,true);
+        for (int I=0;I<UE_ARRAY_COUNT(WeatherMenu::Tabs);++I)
+        {
+            Box(56+I*127,98,124,38,Page==I ? Accent : Raised);
+            Text(118+I*127,106,WeatherMenu::Tabs[I],18,Page==I ? Ink : White,true);
+        }
+        WeatherMenu::Show(*Live,Page,[&](int I,const TCHAR* Label,const FString& Value)
+        {
+            const float Top=149+I*38;
+            const bool Focus=I==Row;
+            Box(56,Top,505,36,Focus ? White : Panel);
+            if (Focus) Box(56,Top,5,36,Accent);
+            Text(72,Top+7,Label,18,Focus ? Ink : White);
+            Text(446,Top+7,Value,18,Focus ? Ink : Muted,true);
+            if (Focus && (Page || I<5))
+            {
+                Text(346,Top+6,TEXT("<"),19,Ink);
+                Text(539,Top+6,TEXT(">"),19,Ink);
+            }
+        });
+        const TCHAR* Help=Page==0 ? TEXT("取得先  ・  アメダス / Open-Meteo") :
+            Page==1 ? TEXT("変更すると天候は手動になります") :
+            Page==2 ? TEXT("時刻・波の編集で該当する同期を解除") :
+            TEXT("雲の密度・高度・厚さ・侵食は手動設定");
+        Text(57,500,Help,16,Muted);
+        Text(57,528,Live->FileStatus+(Live->bDirty ? TEXT("    * 未保存") : TEXT("")),17,Accent);
+        Box(57,563,503,1,Rule);
+        Text(57,579,TEXT("↑↓  選択    ←→  変更    A / Enter  実行"),17,White);
+        Text(57,611,TEXT("LB・RB / PgUp・PgDn  ページ    B / Backspace  閉じる"),16,Muted);
+        Text(57,646,TEXT("X / F5   保存           Y / F9   読込"),18,White);
+        Box(837,28,415,233,Glass);
+        Box(837,28,415,3,Accent);
+        Text(859,46,Weather ? TEXT("DynamicWeather") : TEXT("従来の天候表示"),20,White);
+        if (Weather)
+        {
+            const auto* Clock=Weather->Time.Get();
+            const FDateTime Local=Clock->Clock.DateTimeUTC+FTimespan::FromHours(Clock->Location.TimeZoneOffsetHours);
+            Text(1100,48,Local.ToString(TEXT("%m/%d  %H:%M")),17,Accent);
+            Text(859,78,FString::Printf(TEXT("%.4f° N    %.4f° E"),Clock->Location.Latitude,Clock->Location.Longitude),16,Muted);
+        }
+        Text(859,104,Live->SyncStatus(),17,Accent);
+        Text(859,132,FString::Printf(TEXT("%.1f °C    風 %.1f m/s    雲量 %.0f %%"),State.TemperatureC,State.WindVelocityMPS.Size2D(),State.CloudCoverage*100),18,White);
+        Text(859,158,FString::Printf(TEXT("雨 %.1f mm/h    雪 %.1f mm/h"),State.RainRateMMPerHour,State.SnowRateMMPerHour),17,White);
+        Box(859,187,369,1,Rule);
+        Text(859,195,Live->WaveStatus(),16,Muted);
+        const auto& Waves=Live->Waves;
+        Text(859,220,FString::Printf(TEXT("Hs %.2f m    Tp %.1f s    波向 %.0f°"),
+            Waves.bValid ? Waves.HsMeters : Settings.WaveHeightM,Waves.bValid ? Waves.TpSeconds : Settings.PeakPeriodS,
+            Waves.bValid ? Waves.FromDegrees : Settings.WaveFromDegrees),17,White);
+        return;
+    }
     const UJapanNavigator& Nav = *PC->Navigator;
     if (Nav.bOpen)
     {
@@ -220,7 +288,8 @@ void ARideHUD::DrawHUD()
     }
     if (!PC->IsDriving())
     {
-        Box(32,32,257,104,Glass);
+        Box(32,32,257,149,Glass);
+        Hint(49,137,88,TEXT("L3 / F6"),TEXT("環境設定"));
         Hint(49,47,88,TEXT("Y / Tab"),TEXT("乗り物を選択"));
         Hint(49,92,88,TEXT("View / M"),TEXT("地域を選択"));
         if (Nav.bExploring)
@@ -256,6 +325,8 @@ void ARideHUD::DrawHUD()
         Text(51,153,FString::Printf(TEXT("排水体積  %.1f m³      浮力  %.2f MN"),
             Ride.DisplacedM3, Ride.BuoyancyN / 1.e6),17,White);
     }
+    Box(623,32,204,57,Glass);
+    Hint(637,46,75,TEXT("L3 / F6"),TEXT("環境設定"));
     Box(832,32,416,57,Glass);
     Hint(849,46,31,TEXT("Y"),TEXT("選択"));
     Hint(961,46,31,TEXT("X"),TEXT("リセット"));

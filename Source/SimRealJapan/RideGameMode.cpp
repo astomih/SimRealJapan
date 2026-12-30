@@ -250,6 +250,7 @@ void ARideController::PostProcessInput(float DeltaTime, bool bGamePaused)
         return FMath::Abs(Value) < .09 ? 0. : FMath::Clamp(Value,-1.,1.);
     };
     if (IsPlacing()) { UpdatePlacement(DeltaTime); return; }
+    if (!Navigator->bOpen && HandleWeatherInput(DeltaTime)) return;
     const bool bMap = Press(EKeys::Gamepad_Special_Left,EKeys::M);
     if (bMap && !Navigator->bOpen)
     {
